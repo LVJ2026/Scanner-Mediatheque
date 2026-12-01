@@ -17,5 +17,6 @@ vars = { ENVIRONMENT = "production" }
 # wrangler secret put GRIST_API_KEY --env production
 #
 # Variables disponibles :
-# GRIST_API_KEY - Clé API Grist pour l'enregistrement des données (future)
-# GRIST_DOC_ID - ID du document Grist (future)
+# GRIST_API_KEY - Clé API Grist pour l'enregistrement des données
+# GRIST_DOC_ID - ID du document Grist
+# GRIST_TABLE_ID - ID technique de la table Grist

@@ -1,6 +1,8 @@
 # Variables d'environnement
 .env.local
 .env.*.local
+.dev.vars
+.dev.vars.*
 *.env
 
 # Dépendances

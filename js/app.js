@@ -19,6 +19,7 @@ class ScannerApp {
         this.photoCamera = null;
         this.barcodeTimer = null;
         this.retryScreen = 'results-screen';
+        this.isSaving = false;
         
         // État OCR
         this.ocrResults = null;
@@ -1318,6 +1319,7 @@ class ScannerApp {
     // ============================================
 
     async sendToGrist() {
+        if (this.isSaving) return;
         try {
             // Validation : au moins le titre est requis
             const title = document.getElementById('field-title').value.trim();
@@ -1326,30 +1328,57 @@ class ScannerApp {
                 return;
             }
 
-            // Préparer les données
+            const ageText = document.getElementById('field-age').value.trim();
+            if (ageText && !/^\d+(?:[.,]\d+)?$/.test(ageText)) {
+                this.showError('L’âge doit être un nombre positif ou nul.');
+                return;
+            }
+            const age = ageText ? Number(ageText.replace(',', '.')) : null;
+            if (age !== null && !Number.isFinite(age)) {
+                this.showError('L’âge doit être un nombre valide.');
+                return;
+            }
+
             const data = {
                 title,
                 author: document.getElementById('field-author').value.trim(),
                 edition: document.getElementById('field-edition').value.trim(),
-                age: document.getElementById('field-age').value.trim(),
+                age,
                 itemType: this.currentItemType,
             };
 
-            // Simuler l'envoi à Grist
-            // En production, cela appellerait une Cloudflare Pages Function
-            console.log('Données à envoyer à Grist:', data);
-
-            // Afficher l'écran de traitement
+            this.isSaving = true;
             this.showScreen('processing-screen');
             document.getElementById('processing-message').textContent = 'Enregistrement en cours...';
-
-            await this.delay(1500);
-
-            // Succès
+            let response;
+            try {
+                response = await fetch('/api/save-to-grist', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+            } catch (error) {
+                console.error('Communication avec le serveur impossible :', error);
+                throw new Error('Impossible de confirmer l’enregistrement. Vérifiez Grist avant de réessayer.');
+            }
+            let result;
+            try {
+                result = await response.json();
+            } catch (error) {
+                throw new Error(`Réponse du serveur illisible (HTTP ${response.status}). Vérifiez Grist avant de réessayer.`);
+            }
+            if (!response.ok) {
+                throw new Error(result?.error || `Erreur du serveur (HTTP ${response.status}).`);
+            }
+            if (result?.success !== true || !Number.isInteger(result.recordId)) {
+                throw new Error('Enregistrement non confirmé. Vérifiez Grist avant de réessayer.');
+            }
             this.showScreen('success-screen');
         } catch (error) {
             console.error('Erreur lors de l\'envoi:', error);
-            this.showError(error.message || 'Erreur lors de l\'enregistrement');
+            this.showError(`Envoi impossible : ${this.getErrorMessage(error)}`);
+        } finally {
+            this.isSaving = false;
         }
     }
 
@@ -1478,10 +1507,6 @@ class ScannerApp {
     // ============================================
     // UTILITAIRES
     // ============================================
-
-    delay(ms) {
-        return new Promise(resolve => setTimeout(resolve, ms));
-    }
 
     /**
      * Affiche une notification à l'utilisateur (message temporaire en haut)

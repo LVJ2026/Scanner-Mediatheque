@@ -33,9 +33,9 @@ Faciliter l'inventaire d'une médiathèque en permettant de :
 - Support codes-barres ISBN/EAN
 - Recherche dans bases de données
 
-### Phase 3 : Intégration Grist (À implémenter)
-- Enregistrement sécurisé des données
-- Clés API configurées côté serveur
+### Intégration Grist
+- Enregistrement dans la table configurée de Grist numérique.gouv.fr
+- Clé API configurée côté serveur
 
 ---
 
@@ -97,7 +97,8 @@ Scanner_Mediatheque/
 ├── functions/                # Cloudflare Pages Functions
 │   ├── analyze-image.js      # Analyse d'image (clés secrètes)
 │   ├── search-data.js        # Recherche de données
-│   └── save-to-grist.js      # Enregistrement Grist
+│   └── api/
+│       └── save-to-grist.js  # Enregistrement Grist
 │
 ├── config/
 │   ├── constants.js          # Configuration partagée
@@ -140,14 +141,17 @@ Scanner_Mediatheque/
 
 ### Configuration
 
-1. Créer un fichier `.env.local` (ne pas commiter)
+1. Pour tester avec Cloudflare Pages en local, créer un fichier `.dev.vars` (ne pas commiter)
    ```env
    GRIST_API_KEY=votre_clé
    GRIST_DOC_ID=id_document
    GRIST_TABLE_ID=id_table
    ```
 
-2. Configurer les variables d'environnement Cloudflare
+2. Lancer `npx wrangler pages dev .` pour utiliser les fonctions localement.
+   Le serveur Python statique ne prend pas en charge l'envoi vers Grist.
+
+3. Configurer les variables d'environnement Cloudflare
    - Console Cloudflare → Pages → Paramètres → Variables d'environnement
 
 ---
@@ -212,22 +216,20 @@ Implémentation dans `functions/search-data.js`
 
 ### 3. Enregistrement Grist
 
-Utiliser l'API Grist officielle :
-```javascript
-const response = await fetch(
-  `https://api.getgrist.com/api/docs/${docId}/tables/${tableId}/records`,
-  {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ records: [...] })
-  }
-);
-```
+La fonction `functions/api/save-to-grist.js` enregistre dans l'instance
+`https://grist.numerique.gouv.fr`, avec les variables `GRIST_DOC_ID`,
+`GRIST_TABLE_ID` et `GRIST_API_KEY`. Utiliser l'identifiant technique de la
+table « IMPORT SCANNER » (visible dans les données brutes Grist), pas
+nécessairement le nom de la page. La clé doit avoir accès en écriture au document.
 
-Implémentation dans `functions/save-to-grist.js`
+Les colonnes utilisées sont `categorie` (`livre` ou `jeu`), `Titre`, `Auteur`,
+`Edition` et `Age`. L'âge est un nombre ou une valeur vide. Vérifier que ces
+noms correspondent aux identifiants techniques des colonnes Grist.
+Le bouton confirme uniquement les enregistrements acceptés par Grist ; en cas
+de réponse incertaine, vérifier la table avant de réessayer pour éviter un doublon.
+
+La fonction ne contrôle pas l'identité des utilisateurs de l'application :
+protéger l'accès au site ou à cet endpoint avant de l'exposer publiquement.
 
 ---
 
@@ -259,13 +261,8 @@ Ouvrir la Console JavaScript (F12) pour :
 
 ### Données Grist
 
-**À fournir ultérieurement :**
-- ID du document Grist
-- ID de la table
-- Noms exacts des colonnes
-- Clé API Grist
-
-Jusqu'à cela, l'application simule l'enregistrement.
+L'ID du document, l'ID technique de la table et la clé API doivent être
+configurés côté serveur avant le premier enregistrement.
 
 ### Champs obligatoires
 
@@ -331,7 +328,7 @@ MIT - Libre d'utilisation
 - [x] Formulaire éditable
 - [ ] Reconnaissance d'image (IA)
 - [ ] Recherche de données (APIs)
-- [ ] Intégration Grist
+- [x] Intégration Grist (configuration serveur requise)
 - [ ] Support des codes-barres
 - [ ] Offline mode
 - [ ] Progressive Web App (PWA)
