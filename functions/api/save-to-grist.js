@@ -47,7 +47,7 @@ export async function onRequest({ request, env }) {
             body: JSON.stringify({
                 records: [{
                     fields: {
-                        categorie: body.itemType === 'book' ? 'livre' : 'jeu',
+                        Categorie: body.itemType === 'book' ? 'livre' : 'jeu',
                         Titre: body.title.trim(),
                         Auteur: body.author.trim(),
                         Edition: body.edition.trim(),
