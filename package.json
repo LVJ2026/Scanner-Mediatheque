@@ -1,0 +1,34 @@
+{
+  "name": "scanner-mediatheque",
+  "version": "1.0.0",
+  "description": "Application web pour l'inventaire rapide d'une médiathèque",
+  "type": "module",
+  "main": "index.html",
+  "scripts": {
+    "dev": "python -m http.server 8000",
+    "dev:node": "npx http-server",
+    "build": "npm run build:functions",
+    "build:functions": "cd functions && wrangler deploy --dry-run",
+    "deploy": "wrangler pages deploy . --project-name=scanner-mediatheque",
+    "deploy:functions": "cd functions && wrangler publish"
+  },
+  "keywords": [
+    "mediatheque",
+    "inventaire",
+    "reconnaissance-image",
+    "code-barres",
+    "livre",
+    "jeu"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "wrangler": "^latest"
+  },
+  "dependencies": {
+    "note": "Pas de dépendances npm requises pour le client. Architecture modulaire sans frameworks."
+  },
+  "engines": {
+    "node": ">=16.0.0"
+  }
+}

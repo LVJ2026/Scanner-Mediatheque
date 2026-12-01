@@ -1,0 +1,349 @@
+# SCANNER MÉDIATHÈQUE
+
+Application web pour l'inventaire rapide d'une médiathèque via reconnaissance d'image et code-barres.
+
+![Version](https://img.shields.io/badge/version-1.0.0-blue)
+![License](https://img.shields.io/badge/license-MIT-green)
+
+---
+
+## 🎯 Objectif
+
+Faciliter l'inventaire d'une médiathèque en permettant de :
+1. Photographier ou importer la couverture d'un livre/boîte de jeu
+2. Analyser automatiquement les informations
+3. Rechercher les données complémentaires
+4. Corriger manuellement si nécessaire
+5. Envoyer directement dans Grist
+
+---
+
+## 📋 Fonctionnalités
+
+### Phase 1 (Actuelle) : Interface de base
+- ✅ Sélection du type d'article (livre/jeu)
+- ✅ Capture ou import d'image
+- ✅ Affichage d'une fiche modifiable
+- ✅ Champs : Titre, Auteur, Édition, Âge
+- ✅ Interface responsive (desktop & mobile)
+- ✅ Thème violet moderne
+
+### Phase 2 : Reconnaissance (À implémenter)
+- Analyse d'image par IA
+- Support codes-barres ISBN/EAN
+- Recherche dans bases de données
+
+### Phase 3 : Intégration Grist (À implémenter)
+- Enregistrement sécurisé des données
+- Clés API configurées côté serveur
+
+---
+
+## 🚀 Démarrage rapide
+
+### Prérequis
+- Un navigateur moderne (Chrome, Firefox, Safari, Edge)
+- Pour l'hébergement : compte Cloudflare Pages
+
+### Installation locale
+
+1. **Cloner ou télécharger le projet**
+   ```bash
+   git clone <repository-url>
+   cd Scanner_Mediatheque
+   ```
+
+2. **Lancer un serveur local**
+
+   **Option A : Avec Python 3**
+   ```bash
+   python -m http.server 8000
+   ```
+
+   **Option B : Avec Node.js**
+   ```bash
+   npx http-server
+   ```
+
+   **Option C : Avec PHP**
+   ```bash
+   php -S localhost:8000
+   ```
+
+3. **Ouvrir dans le navigateur**
+   ```
+   http://localhost:8000
+   ```
+
+---
+
+## 📁 Architecture du projet
+
+```
+Scanner_Mediatheque/
+├── index.html                 # Page principale
+│
+├── css/
+│   ├── style.css             # Styles principaux
+│   └── responsive.css        # Styles responsifs
+│
+├── js/
+│   ├── app.js                # Logique principale
+│   ├── ui/                   # (Futur) Composants UI
+│   ├── image/                # (Futur) Traitement d'image
+│   ├── data/                 # (Futur) Recherche de données
+│   └── api/                  # (Futur) Appels API
+│
+├── functions/                # Cloudflare Pages Functions
+│   ├── analyze-image.js      # Analyse d'image (clés secrètes)
+│   ├── search-data.js        # Recherche de données
+│   └── save-to-grist.js      # Enregistrement Grist
+│
+├── config/
+│   ├── constants.js          # Configuration partagée
+│   └── example.env           # Exemple de configuration
+│
+└── README.md                 # Cette documentation
+```
+
+---
+
+## 🎨 Interface utilisateur
+
+### Écrans disponibles
+
+1. **Écran de démarrage** : Choix livre ou jeu
+2. **Écran de capture** : Import/prise de photo, code-barres
+3. **Écran de traitement** : Animation de chargement
+4. **Écran de résultats** : Édition des données
+5. **Écran de succès** : Confirmation d'envoi
+6. **Écran d'erreur** : Gestion des erreurs
+
+### Design
+
+- **Couleur primaire** : Violet (#7c3aed)
+- **Style** : Moderne et épuré
+- **Boutons** : Larges (60px min) pour usage rapide
+- **Responsive** : Mobile-first, adapté à tous les appareils
+
+---
+
+## 🔐 Sécurité
+
+### Clés secrètes
+
+**IMPORTANT** : Les clés secrètes ne doivent JAMAIS être dans le code client.
+
+- ✅ Clés API stockées en variables d'environnement Cloudflare
+- ✅ Endpoints sécurisés côté serveur (Cloudflare Pages Functions)
+- ✅ Aucune clé exposée en JavaScript navigateur
+
+### Configuration
+
+1. Créer un fichier `.env.local` (ne pas commiter)
+   ```env
+   GRIST_API_KEY=votre_clé
+   GRIST_DOC_ID=id_document
+   GRIST_TABLE_ID=id_table
+   ```
+
+2. Configurer les variables d'environnement Cloudflare
+   - Console Cloudflare → Pages → Paramètres → Variables d'environnement
+
+---
+
+## 🔧 Configuration Cloudflare Pages
+
+### 1. Déployer le projet
+
+```bash
+# Installer Wrangler
+npm install -g wrangler
+
+# Authentifier
+wrangler login
+
+# Déployer
+wrangler pages deploy . --project-name=scanner-mediatheque
+```
+
+### 2. Configurer les variables d'environnement
+
+Dans le dashboard Cloudflare :
+1. Pages → scanner-mediatheque → Paramètres → Variables d'environnement
+2. Ajouter pour **production** :
+   - `GRIST_API_KEY`
+   - `GRIST_DOC_ID`
+   - `GRIST_TABLE_ID`
+   - `GOOGLE_VISION_API_KEY` (optionnel)
+   - etc.
+
+### 3. Endpoints API
+
+- POST `/api/analyze-image` : Analyse d'image
+- POST `/api/search-data` : Recherche de données
+- POST `/api/save-to-grist` : Enregistrement
+
+---
+
+## 📡 Intégration API (À faire)
+
+### 1. Reconnaissance d'image
+
+Options disponibles :
+- **Google Vision API** (recommandé)
+- **Claude (Anthropic)**
+- **OpenAI GPT-4V**
+
+Implémentation dans `functions/analyze-image.js`
+
+### 2. Recherche de données
+
+#### Livres
+- OpenLibrary API (gratuit)
+- Google Books API (gratuit)
+- ISBN API
+
+#### Jeux
+- Board Game Geek API (gratuit)
+- Ludopedia
+
+Implémentation dans `functions/search-data.js`
+
+### 3. Enregistrement Grist
+
+Utiliser l'API Grist officielle :
+```javascript
+const response = await fetch(
+  `https://api.getgrist.com/api/docs/${docId}/tables/${tableId}/records`,
+  {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ records: [...] })
+  }
+);
+```
+
+Implémentation dans `functions/save-to-grist.js`
+
+---
+
+## 🧪 Développement
+
+### Workflow local
+
+1. Modifier les fichiers
+2. Rafraîchir le navigateur (F5)
+3. Vérifier la console (F12) pour les erreurs
+
+### Tester la navigation
+
+- Cliquer sur "LIVRE" ou "JEU"
+- Importer une image ou saisir un code-barres
+- Vérifier que les écrans se chargent correctement
+
+### Mode débogage
+
+Ouvrir la Console JavaScript (F12) pour :
+- Voir les logs
+- Vérifier l'état de l'application
+- Tester les fonctions
+
+---
+
+## 📝 Notes importantes
+
+### Données Grist
+
+**À fournir ultérieurement :**
+- ID du document Grist
+- ID de la table
+- Noms exacts des colonnes
+- Clé API Grist
+
+Jusqu'à cela, l'application simule l'enregistrement.
+
+### Champs obligatoires
+
+- **Titre** : Obligatoire (validation avant envoi)
+- **Auteur** : Optionnel
+- **Édition** : Optionnel
+- **Âge** : Optionnel
+
+### Code-barres
+
+- **Livre** : ISBN (optionnel)
+- **Jeu** : EAN (optionnel)
+
+---
+
+## 🐛 Dépannage
+
+### L'application ne charge pas
+- Vérifier que le serveur est actif
+- Vérifier l'URL (http://localhost:8000)
+- Vérifier la console pour les erreurs JavaScript
+
+### L'image n'apparaît pas
+- Vérifier que le fichier est valide (JPG, PNG)
+- Vérifier les permissions du navigateur
+- Consola → Network pour voir les requêtes
+
+### Les Cloudflare Functions ne fonctionnent pas
+- Vérifier que Wrangler est installé
+- Vérifier les variables d'environnement
+- Consulter les logs Cloudflare
+
+---
+
+## 📚 Documentation Utile
+
+- [Cloudflare Pages](https://developers.cloudflare.com/pages/)
+- [Cloudflare Functions](https://developers.cloudflare.com/pages/platform/functions/)
+- [Grist API](https://support.getgrist.com/api/)
+- [Google Vision API](https://cloud.google.com/vision/docs)
+- [OpenLibrary API](https://openlibrary.org/developers/api)
+- [Board Game Geek API](https://boardgamegeek.com/wiki/page/BGG_XML_API2)
+
+---
+
+## 👨‍💻 Auteur
+
+Créé pour faciliter l'inventaire des médiathèques.
+
+---
+
+## 📄 Licence
+
+MIT - Libre d'utilisation
+
+---
+
+## 🗺️ Feuille de route
+
+- [x] Interface de base
+- [x] Navigation entre écrans
+- [x] Gestion d'images
+- [x] Formulaire éditable
+- [ ] Reconnaissance d'image (IA)
+- [ ] Recherche de données (APIs)
+- [ ] Intégration Grist
+- [ ] Support des codes-barres
+- [ ] Offline mode
+- [ ] Progressive Web App (PWA)
+
+---
+
+## 💬 Support
+
+Pour toute question, consulter :
+1. La documentation Cloudflare
+2. Les commentaires dans le code
+3. Les fichiers d'exemple de configuration
+
+---
+
+**Dernière mise à jour** : 30 novembre 2024

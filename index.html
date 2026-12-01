@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Application pour l'inventaire d'une médiathèque">
+    <title>SCANNER MÉDIATHÈQUE</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/responsive.css">
+</head>
+<body>
+    <div id="app">
+        <!-- Écran de démarrage -->
+        <div id="start-screen" class="screen active">
+            <header class="app-header">
+                <h1>SCANNER<br>MÉDIATHÈQUE</h1>
+            </header>
+            <main class="main-content">
+                <p class="app-subtitle">Inventorisez votre médiathèque en quelques clics</p>
+                <div class="button-group">
+                    <button id="btn-book" class="btn btn-primary btn-large">
+                        📚 LIVRE
+                    </button>
+                    <button id="btn-game" class="btn btn-primary btn-large">
+                        🎮 JEU
+                    </button>
+                </div>
+            </main>
+        </div>
+
+        <!-- Écran de capture/import -->
+        <div id="capture-screen" class="screen">
+            <header class="app-header">
+                <button id="btn-back-capture" class="btn btn-back">← Retour</button>
+                <h2 id="capture-title">Choisir un livre</h2>
+            </header>
+            <main class="main-content">
+                <div class="capture-container">
+                    <div id="image-preview" class="image-preview">
+                        <svg class="icon-large" viewBox="0 0 100 100">
+                            <rect x="10" y="10" width="80" height="80" fill="none" stroke="currentColor" stroke-width="2"/>
+                            <circle cx="30" cy="30" r="8" fill="currentColor"/>
+                            <path d="M10 60L40 30L70 60L90 40V90H10Z" fill="currentColor" opacity="0.3"/>
+                        </svg>
+                        <p>Aucune image sélectionnée</p>
+                    </div>
+
+                    <div class="input-group">
+                        <input type="file" id="file-input" accept="image/*" class="hidden">
+                        <button id="btn-import" class="btn btn-primary btn-large">
+                            📁 IMPORTER UNE PHOTO
+                        </button>
+                    </div>
+
+                    <div class="separator">ou</div>
+
+                    <button id="btn-camera" class="btn btn-primary btn-large">
+                        📷 PRENDRE UNE PHOTO
+                    </button>
+                    <div id="photo-camera" class="photo-camera hidden">
+                        <video id="photo-camera-video" autoplay muted playsinline aria-label="Aperçu de la caméra"></video>
+                        <p id="photo-camera-status" role="status" aria-live="polite"></p>
+                        <div class="button-group horizontal">
+                            <button id="btn-take-photo" class="btn btn-primary" type="button" disabled>PRENDRE LA PHOTO</button>
+                            <button id="btn-close-photo-camera" class="btn btn-secondary" type="button">FERMER</button>
+                        </div>
+                    </div>
+
+                    <div class="separator">ou</div>
+
+                    <div class="barcode-section">
+                        <input type="text" id="barcode-input" class="barcode-input" placeholder="Scannez le code-barres...">
+                        <small id="barcode-hint" class="hint-text">ISBN pour un livre, EAN pour un jeu</small>
+                        <button id="btn-scan-isbn" class="btn btn-primary btn-large hidden" type="button">
+                            📷 SCANNER AVEC LA CAMÉRA
+                        </button>
+                        <div id="isbn-scanner" class="isbn-scanner hidden">
+                            <video id="isbn-scanner-video" autoplay muted playsinline aria-label="Aperçu de la caméra"></video>
+                            <p id="isbn-scanner-status" role="status" aria-live="polite"></p>
+                            <button id="btn-close-isbn-scanner" class="btn btn-secondary" type="button">FERMER LE SCANNER</button>
+                        </div>
+                    </div>
+
+                    <button id="btn-next-capture" class="btn btn-secondary btn-large" disabled>
+                        SUIVANT →
+                    </button>
+                </div>
+            </main>
+        </div>
+
+        <!-- Écran de traitement -->
+        <div id="processing-screen" class="screen">
+            <header class="app-header">
+                <h2>Analyse en cours...</h2>
+            </header>
+            <main class="main-content center">
+                <div class="spinner"></div>
+                <p id="processing-message">Reconnaissance de l'image...</p>
+            </main>
+        </div>
+
+        <!-- Écran de résultats/édition -->
+        <div id="results-screen" class="screen">
+            <header class="app-header">
+                <button id="btn-back-results" class="btn btn-back">← Retour</button>
+                <h2>Informations détectées</h2>
+            </header>
+            <main class="main-content">
+                <div class="results-container">
+                    <div id="isbn-search-error" class="warning-box hidden" role="alert"></div>
+                    <div id="bibliographic-source" class="hint-text hidden" role="status" aria-live="polite"></div>
+                    <div id="image-display" class="image-display">
+                        <img id="result-image" src="" alt="Couverture capturée">
+                        <!-- Couverture issue du catalogue (si disponible) -->
+                        <img id="book-cover-image" src="" alt="Couverture du livre" class="book-cover hidden">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="field-title">Titre *</label>
+                        <input type="text" id="field-title" class="form-input" placeholder="Titre du livre/jeu">
+                        <small id="confidence-title" class="confidence-text"></small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="field-author">Auteur</label>
+                        <input type="text" id="field-author" class="form-input" placeholder="Auteur">
+                        <small id="confidence-author" class="confidence-text"></small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="field-edition">Édition / Éditeur</label>
+                        <input type="text" id="field-edition" class="form-input" placeholder="Édition ou maison d'édition">
+                        <small id="confidence-edition" class="confidence-text"></small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="field-age">Âge conseillé</label>
+                        <input type="text" id="field-age" class="form-input" placeholder="Âge minimum recommandé">
+                        <small id="confidence-age" class="confidence-text"></small>
+                    </div>
+
+                    <div id="confidence-warning" class="warning-box hidden">
+                        <strong>⚠️ Certitude faible</strong>
+                        <p>Certains champs ont une faible confiance. Veuillez les vérifier attentivement.</p>
+                    </div>
+
+                    <!-- Section OCR - Affichage du texte détecté -->
+                    <div id="ocr-preview-container" class="ocr-preview-box hidden">
+                        <div class="ocr-header">
+                            <h3>📝 Texte détecté</h3>
+                            <button id="btn-toggle-ocr" class="btn btn-small">Masquer</button>
+                        </div>
+                        <div id="ocr-detected-text" class="ocr-text-display"></div>
+                    </div>
+
+                    <!-- Section recherche manuelle ISBN/EAN -->
+                    <div class="manual-entry-section">
+                        <h3>🔍 Ou rechercher manuellement</h3>
+                        <div class="form-group">
+                            <label for="field-isbn-manual">ISBN / EAN</label>
+                            <input type="text" id="field-isbn-manual" class="form-input" placeholder="Entrez un ISBN ou EAN">
+                        </div>
+                        <button id="btn-search-library" class="btn btn-secondary btn-large">
+                            🔎 CHERCHER PAR ISBN
+                        </button>
+                        <a href="https://books.google.com" target="_blank" rel="noopener noreferrer"><img src="https://books.google.com/googlebooks/images/poweredby.png" alt="Powered by Google"></a>
+                    </div>
+
+                    <button id="btn-analyze" class="btn btn-secondary btn-large">
+                        🔍 ANALYSER LA PHOTO
+                        <span id="analyze-spinner" class="spinner-inline hidden"></span>
+                    </button>
+
+                    <div class="button-group">
+                        <button id="btn-edit-cancel" class="btn btn-secondary">
+                            ANNULER
+                        </button>
+                        <button id="btn-edit-send" class="btn btn-primary btn-large">
+                            VALIDER ET ENVOYER ✓
+                        </button>
+                    </div>
+                </div>
+            </main>
+        </div>
+
+        <!-- Écran de succès -->
+        <div id="success-screen" class="screen">
+            <header class="app-header">
+                <h2>Succès !</h2>
+            </header>
+            <main class="main-content center">
+                <div class="success-icon">✓</div>
+                <h3>Enregistrement réussi</h3>
+                <p id="success-message">Les informations ont été envoyées à Grist.</p>
+                <button id="btn-new-item" class="btn btn-primary btn-large">
+                    INVENTORIER UN AUTRE ARTICLE
+                </button>
+            </main>
+        </div>
+
+        <!-- Écran d'erreur -->
+        <div id="error-screen" class="screen">
+            <header class="app-header">
+                <button id="btn-back-error" class="btn btn-back">← Retour</button>
+                <h2>Erreur</h2>
+            </header>
+            <main class="main-content center">
+                <div class="error-icon">⚠️</div>
+                <h3>Une erreur s'est produite</h3>
+                <p id="error-message"></p>
+                <button id="btn-error-retry" class="btn btn-primary">
+                    RÉESSAYER
+                </button>
+            </main>
+        </div>
+    </div>
+
+    <!-- CDN Tesseract.js (OCR - Gratuit) -->
+    <script async src="https://cdn.jsdelivr.net/npm/tesseract.js@4.1.1/dist/tesseract.min.js"></script>
+
+    <!-- CDN ZXing.js (Code-barres - Gratuit) -->
+    <script async src="https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js"></script>
+
+    <script src="js/image-preprocess.js"></script>
+    <script src="js/cover-parser.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>

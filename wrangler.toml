@@ -1,0 +1,21 @@
+name = "scanner-mediatheque"
+type = "javascript"
+account_id = ""
+workers_dev = true
+route = ""
+zone_id = ""
+
+# Variables d'environnement
+[env.development]
+vars = { ENVIRONMENT = "development" }
+
+[env.production]
+vars = { ENVIRONMENT = "production" }
+
+# Secrets (configurés via wrangler secret put)
+# Pour ajouter une clé secrète :
+# wrangler secret put GRIST_API_KEY --env production
+#
+# Variables disponibles :
+# GRIST_API_KEY - Clé API Grist pour l'enregistrement des données (future)
+# GRIST_DOC_ID - ID du document Grist (future)
