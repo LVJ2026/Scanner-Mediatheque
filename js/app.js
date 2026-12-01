@@ -133,7 +133,7 @@ class ScannerApp {
         const title = type === 'book' ? 'Choisir un livre' : 'Choisir un jeu';
         document.getElementById('capture-title').textContent = title;
         document.getElementById('barcode-hint').textContent = type === 'book' ? 'ISBN pour un livre' : 'EAN pour un jeu';
-        document.getElementById('btn-scan-isbn').classList.toggle('hidden', type !== 'book');
+        document.getElementById('btn-scan-isbn').classList.remove('hidden');
         this.showScreen('capture-screen');
     }
 
@@ -255,7 +255,8 @@ class ScannerApp {
     }
 
     async startISBNScanner() {
-        if (this.isbnScanner || this.currentItemType !== 'book') return;
+        if (this.isbnScanner || !['book', 'game'].includes(this.currentItemType)) return;
+        const isGame = this.currentItemType === 'game';
         clearTimeout(this.barcodeTimer);
         this.stopPhotoCamera();
 
@@ -292,7 +293,9 @@ class ScannerApp {
             await video.play();
             if (this.isbnScanner !== session) return;
 
-            status.textContent = 'Placez le code-barres ISBN devant la caméra.';
+            status.textContent = isGame
+                ? 'Placez le code-barres EAN du jeu devant la caméra.'
+                : 'Placez le code-barres ISBN devant la caméra.';
             const startedAt = Date.now();
             const scan = () => {
                 if (this.isbnScanner !== session) return;
@@ -300,7 +303,15 @@ class ScannerApp {
                     if (video.readyState >= 2 && video.videoWidth && video.videoHeight) {
                         const result = session.reader.decode(video);
                         const isbn = result.getText();
-                        if (!/^(978|979)\d{10}$/.test(isbn) || !this.validateISBN(isbn)) {
+                        if (isGame) {
+                            if (!/^\d{13}$/.test(isbn) || !this.validateISBN(isbn)) {
+                                status.textContent = 'Ce code n’est pas un EAN-13 valide. Essayez un autre code-barres.';
+                            } else {
+                                this.stopISBNScanner();
+                                this.searchGameEAN(isbn);
+                                return;
+                            }
+                        } else if (!/^(978|979)\d{10}$/.test(isbn) || !this.validateISBN(isbn)) {
                             status.textContent = 'Ce code n’est pas un ISBN valide. Essayez un autre code-barres.';
                         } else {
                             this.stopISBNScanner();
@@ -433,13 +444,51 @@ class ScannerApp {
         if (this.currentItemType === 'book') {
             this.searchScannedISBN(code);
         } else {
-            this.currentBarcodeData = code;
-            this.stopPhotoCamera();
-            this.showResults();
-            const status = document.getElementById('bibliographic-source');
-            status.textContent = 'La recherche par EAN pour les jeux n’est pas encore disponible. Saisissez les informations manuellement.';
-            status.classList.remove('hidden');
+            this.searchGameEAN(code);
         }
+    }
+
+    async searchGameEAN(ean) {
+        clearTimeout(this.barcodeTimer);
+        this.stopISBNScanner();
+        this.stopPhotoCamera();
+        this.resetResults();
+        this.currentBarcodeData = ean;
+        document.getElementById('barcode-input').value = ean;
+        this.recognitionResults = null;
+        this.showScreen('processing-screen');
+        document.getElementById('processing-message').textContent = 'Recherche du jeu…';
+
+        const status = document.getElementById('bibliographic-source');
+        let message = '';
+        let game = null;
+        try {
+            const response = await fetch(`/api/lookup-game?ean=${encodeURIComponent(ean)}`);
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+            if (data.found) {
+                game = data;
+            } else {
+                message = 'Jeu inconnu de GameUPC. Saisissez les informations manuellement.';
+                if (data.suggestions?.length) message += ` Suggestions non fiables : ${data.suggestions.join(' ; ')}.`;
+            }
+        } catch (error) {
+            console.error('Erreur de recherche du jeu :', error);
+            message = `Recherche impossible : ${this.getErrorMessage(error)}. Saisissez les informations manuellement.`;
+        }
+
+        this.showResults();
+        if (game) {
+            document.getElementById('field-title').value = game.title || '';
+            document.getElementById('field-edition').value = game.publisher || '';
+            document.getElementById('field-age').value = game.age ?? '';
+            message = game.verified
+                ? 'Jeu trouvé via GameUPC et BoardGameGeek. Vérifiez les informations.'
+                : 'Jeu probable (non vérifié) via GameUPC. Vérifiez attentivement les informations.';
+            if (game.warnings?.length) message += ` ${game.warnings.join(' ')}`;
+        }
+        status.textContent = message;
+        status.classList.remove('hidden');
     }
 
     processCapture() {

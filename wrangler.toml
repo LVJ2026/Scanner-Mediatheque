@@ -20,3 +20,6 @@ vars = { ENVIRONMENT = "production" }
 # GRIST_API_KEY - Clé API Grist pour l'enregistrement des données
 # GRIST_DOC_ID - ID du document Grist
 # GRIST_TABLE_ID - ID technique de la table Grist
+# GAMEUPC_API_KEY - Clé GameUPC (en-tête x-api-key)
+# BGG_API_TOKEN - Jeton d'application BoardGameGeek (en-tête Authorization: Bearer)
+# GAMEUPC_BASE_URL - Optionnel, défaut https://api.gameupc.com/v1

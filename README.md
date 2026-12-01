@@ -179,6 +179,9 @@ Dans le dashboard Cloudflare :
    - `GRIST_API_KEY`
    - `GRIST_DOC_ID`
    - `GRIST_TABLE_ID`
+   - `GAMEUPC_API_KEY` (clé GameUPC, secret ; facultative si l'API l'accepte sans clé)
+   - `BGG_API_TOKEN` (jeton d'application BoardGameGeek, secret ; sans lui, seul le titre est trouvé)
+   - `GAMEUPC_BASE_URL` (optionnel, défaut `https://api.gameupc.com/v1`)
    - `GOOGLE_VISION_API_KEY` (optionnel)
    - etc.
 
@@ -187,6 +190,7 @@ Dans le dashboard Cloudflare :
 - POST `/api/analyze-image` : Analyse d'image
 - POST `/api/search-data` : Recherche de données
 - POST `/api/save-to-grist` : Enregistrement
+- GET `/api/lookup-game?ean=<EAN-13>` : Recherche d'un jeu (GameUPC puis BoardGameGeek)
 
 ---
 
