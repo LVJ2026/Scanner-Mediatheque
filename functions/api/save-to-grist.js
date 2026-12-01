@@ -62,10 +62,27 @@ export async function onRequest({ request, env }) {
     }
 
     if (!response.ok) {
-        console.error(`Enregistrement Grist refusé : HTTP ${response.status}`);
-        const message = response.status >= 500
-            ? `Erreur Grist (HTTP ${response.status}). Vérifiez Grist avant de réessayer.`
-            : `Grist a refusé l’enregistrement (HTTP ${response.status}).`;
+        let detail;
+        try {
+            detail = await response.text();
+            for (const secret of [
+                GRIST_API_KEY,
+                encodeURIComponent(GRIST_API_KEY),
+                JSON.stringify(GRIST_API_KEY).slice(1, -1)
+            ]) {
+                detail = detail.split(secret).join('[MASQUÉ]');
+            }
+        } catch {
+            detail = 'Impossible de lire la réponse de Grist.';
+        }
+
+        console.error(`Enregistrement Grist refusé : HTTP ${response.status}`, detail);
+
+        const message = response.status === 400
+            ? 'Requête Grist invalide (HTTP 400). Vérifiez les colonnes et consultez les logs serveur.'
+            : response.status >= 500
+                ? `Erreur Grist (HTTP ${response.status}). Vérifiez Grist avant de réessayer.`
+                : `Grist a refusé l’enregistrement (HTTP ${response.status}).`;
         return jsonResponse({ error: message }, 502);
     }
 
