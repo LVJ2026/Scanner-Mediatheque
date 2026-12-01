@@ -36,14 +36,21 @@
             </header>
             <main class="main-content">
                 <div class="capture-container">
-                    <div id="image-preview" class="image-preview">
-                        <svg class="icon-large" viewBox="0 0 100 100">
-                            <rect x="10" y="10" width="80" height="80" fill="none" stroke="currentColor" stroke-width="2"/>
-                            <circle cx="30" cy="30" r="8" fill="currentColor"/>
-                            <path d="M10 60L40 30L70 60L90 40V90H10Z" fill="currentColor" opacity="0.3"/>
-                        </svg>
-                        <p>Aucune image sélectionnée</p>
+                    <div class="barcode-section">
+                        <input type="text" id="barcode-input" class="barcode-input" placeholder="Scannez ou saisissez le code-barres..." aria-label="ISBN ou EAN" aria-describedby="barcode-hint barcode-error">
+                        <small id="barcode-hint" class="hint-text">ISBN pour un livre, EAN pour un jeu</small>
+                        <small id="barcode-error" class="barcode-error hidden" role="alert"></small>
+                        <button id="btn-scan-isbn" class="btn btn-primary btn-large hidden" type="button">
+                            📷 SCANNER AVEC LA CAMÉRA
+                        </button>
+                        <div id="isbn-scanner" class="isbn-scanner hidden">
+                            <video id="isbn-scanner-video" autoplay muted playsinline aria-label="Aperçu de la caméra"></video>
+                            <p id="isbn-scanner-status" role="status" aria-live="polite"></p>
+                            <button id="btn-close-isbn-scanner" class="btn btn-secondary" type="button">FERMER LE SCANNER</button>
+                        </div>
                     </div>
+
+                    <div class="separator">ou</div>
 
                     <div class="input-group">
                         <input type="file" id="file-input" accept="image/*" class="hidden">
@@ -66,24 +73,6 @@
                         </div>
                     </div>
 
-                    <div class="separator">ou</div>
-
-                    <div class="barcode-section">
-                        <input type="text" id="barcode-input" class="barcode-input" placeholder="Scannez le code-barres...">
-                        <small id="barcode-hint" class="hint-text">ISBN pour un livre, EAN pour un jeu</small>
-                        <button id="btn-scan-isbn" class="btn btn-primary btn-large hidden" type="button">
-                            📷 SCANNER AVEC LA CAMÉRA
-                        </button>
-                        <div id="isbn-scanner" class="isbn-scanner hidden">
-                            <video id="isbn-scanner-video" autoplay muted playsinline aria-label="Aperçu de la caméra"></video>
-                            <p id="isbn-scanner-status" role="status" aria-live="polite"></p>
-                            <button id="btn-close-isbn-scanner" class="btn btn-secondary" type="button">FERMER LE SCANNER</button>
-                        </div>
-                    </div>
-
-                    <button id="btn-next-capture" class="btn btn-secondary btn-large" disabled>
-                        SUIVANT →
-                    </button>
                 </div>
             </main>
         </div>
@@ -152,24 +141,6 @@
                         </div>
                         <div id="ocr-detected-text" class="ocr-text-display"></div>
                     </div>
-
-                    <!-- Section recherche manuelle ISBN/EAN -->
-                    <div class="manual-entry-section">
-                        <h3>🔍 Ou rechercher manuellement</h3>
-                        <div class="form-group">
-                            <label for="field-isbn-manual">ISBN / EAN</label>
-                            <input type="text" id="field-isbn-manual" class="form-input" placeholder="Entrez un ISBN ou EAN">
-                        </div>
-                        <button id="btn-search-library" class="btn btn-secondary btn-large">
-                            🔎 CHERCHER PAR ISBN
-                        </button>
-                        <a href="https://books.google.com" target="_blank" rel="noopener noreferrer"><img src="https://books.google.com/googlebooks/images/poweredby.png" alt="Powered by Google"></a>
-                    </div>
-
-                    <button id="btn-analyze" class="btn btn-secondary btn-large">
-                        🔍 ANALYSER LA PHOTO
-                        <span id="analyze-spinner" class="spinner-inline hidden"></span>
-                    </button>
 
                     <div class="button-group">
                         <button id="btn-edit-cancel" class="btn btn-secondary">

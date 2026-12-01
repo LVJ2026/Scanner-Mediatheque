@@ -113,8 +113,8 @@ Scanner_Mediatheque/
 ### Écrans disponibles
 
 1. **Écran de démarrage** : Choix livre ou jeu
-2. **Écran de capture** : Import/prise de photo, code-barres
-3. **Écran de traitement** : Animation de chargement
+2. **Écran de capture** : Saisie ou scan de l'ISBN, import ou prise de photo
+3. **Écran de traitement** : Recherche bibliographique ou analyse automatique de la photo
 4. **Écran de résultats** : Édition des données
 5. **Écran de succès** : Confirmation d'envoi
 6. **Écran d'erreur** : Gestion des erreurs
@@ -242,8 +242,9 @@ Implémentation dans `functions/save-to-grist.js`
 ### Tester la navigation
 
 - Cliquer sur "LIVRE" ou "JEU"
-- Importer une image ou saisir un code-barres
-- Vérifier que les écrans se chargent correctement
+- Saisir ou scanner un ISBN valide et vérifier que la fiche est complétée si le livre est trouvé
+- Importer ou prendre une photo et vérifier que l'analyse démarre automatiquement
+- Pour un jeu, saisir un EAN-13 valide puis remplir la fiche manuellement : la recherche par EAN n'est pas encore implémentée
 
 ### Mode débogage
 

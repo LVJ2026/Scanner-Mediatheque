@@ -17,6 +17,8 @@ class ScannerApp {
         this.recognitionResults = null;
         this.isbnScanner = null;
         this.photoCamera = null;
+        this.barcodeTimer = null;
+        this.retryScreen = 'results-screen';
         
         // État OCR
         this.ocrResults = null;
@@ -80,7 +82,13 @@ class ScannerApp {
         document.getElementById('btn-take-photo').addEventListener('click', () => this.takePhoto());
         document.getElementById('btn-close-photo-camera').addEventListener('click', () => this.stopPhotoCamera());
         document.getElementById('barcode-input').addEventListener('input', (e) => this.handleBarcodeInput(e));
-        document.getElementById('btn-next-capture').addEventListener('click', () => this.processCapture());
+        document.getElementById('barcode-input').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                clearTimeout(this.barcodeTimer);
+                this.submitBarcode(e.target.value);
+            }
+        });
         document.getElementById('btn-scan-isbn').addEventListener('click', () => this.startISBNScanner());
         document.getElementById('btn-close-isbn-scanner').addEventListener('click', () => this.stopISBNScanner());
         window.addEventListener('pagehide', () => {
@@ -91,7 +99,6 @@ class ScannerApp {
         // Écran de résultats
         document.getElementById('btn-back-results').addEventListener('click', () => this.goBack());
         document.getElementById('btn-edit-cancel').addEventListener('click', () => this.goBack());
-        document.getElementById('btn-analyze').addEventListener('click', () => this.analyzeImageWithFreeSolution());
         document.getElementById('btn-edit-send').addEventListener('click', () => this.sendToGrist());
         
         // Nouveaux boutons pour OCR et code-barres
@@ -100,11 +107,6 @@ class ScannerApp {
             toggleOcrBtn.addEventListener('click', () => this.toggleOcrPreview());
         }
         
-        const searchLibraryBtn = document.getElementById('btn-search-library');
-        if (searchLibraryBtn) {
-            searchLibraryBtn.addEventListener('click', () => this.searchOpenLibrary());
-        }
-
         // Écran de succès
         document.getElementById('btn-new-item').addEventListener('click', () => this.restart());
 
@@ -144,8 +146,10 @@ class ScannerApp {
             this.showScreen('start-screen');
         } else if (currentScreen === 'results-screen') {
             this.resetResults();
+            this.resetCapture();
             this.showScreen('capture-screen');
         } else if (currentScreen === 'error-screen') {
+            if (this.retryScreen === 'capture-screen') this.resetCapture();
             this.showScreen('capture-screen');
         }
     }
@@ -162,12 +166,15 @@ class ScannerApp {
     // ============================================
 
     triggerFileInput() {
+        clearTimeout(this.barcodeTimer);
         this.stopPhotoCamera();
+        this.stopISBNScanner();
         document.getElementById('file-input').click();
     }
 
     async triggerCamera() {
         if (this.photoCamera) return;
+        clearTimeout(this.barcodeTimer);
         this.stopISBNScanner();
         const panel = document.getElementById('photo-camera');
         const status = document.getElementById('photo-camera-status');
@@ -229,6 +236,7 @@ class ScannerApp {
             if (!image.startsWith('data:image/jpeg;base64,')) throw new Error('La photo n’a pas pu être créée.');
             this.setCurrentImage(image);
             this.stopPhotoCamera();
+            this.processCapture();
         } catch (error) {
             console.error('Erreur de capture photo :', error);
             status.textContent = `Impossible de prendre la photo : ${this.getErrorMessage(error)}`;
@@ -247,6 +255,7 @@ class ScannerApp {
 
     async startISBNScanner() {
         if (this.isbnScanner || this.currentItemType !== 'book') return;
+        clearTimeout(this.barcodeTimer);
         this.stopPhotoCamera();
 
         const panel = document.getElementById('isbn-scanner');
@@ -342,13 +351,15 @@ class ScannerApp {
     }
 
     async searchScannedISBN(isbn) {
+        clearTimeout(this.barcodeTimer);
+        this.stopISBNScanner();
+        this.stopPhotoCamera();
+        this.resetResults();
         const searchError = document.getElementById('isbn-search-error');
         searchError.classList.add('hidden');
         searchError.textContent = '';
         this.currentBarcodeData = isbn;
         document.getElementById('barcode-input').value = isbn;
-        document.getElementById('field-isbn-manual').value = isbn;
-        document.getElementById('btn-next-capture').disabled = false;
         this.recognitionResults = null;
         this.showScreen('processing-screen');
         document.getElementById('processing-message').textContent = 'Recherche bibliographique…';
@@ -359,7 +370,7 @@ class ScannerApp {
         } catch (error) {
             console.error('Erreur de recherche ISBN :', error);
             this.showResults();
-            searchError.textContent = `Recherche impossible : ${this.getErrorMessage(error)}. Vous pouvez réessayer ou remplir la fiche manuellement.`;
+            searchError.textContent = `Recherche impossible : ${this.getErrorMessage(error)}. Revenez en arrière pour réessayer ou remplissez la fiche manuellement.`;
             searchError.classList.remove('hidden');
         }
     }
@@ -372,53 +383,75 @@ class ScannerApp {
     }
 
     loadImage(file) {
+        clearTimeout(this.barcodeTimer);
+        this.stopISBNScanner();
+        this.stopPhotoCamera();
+        this.showScreen('processing-screen');
+        document.getElementById('processing-message').textContent = 'Chargement de la photo…';
         const reader = new FileReader();
-        reader.onload = (e) => this.setCurrentImage(e.target.result);
+        reader.onload = (e) => {
+            this.setCurrentImage(e.target.result);
+            this.processCapture();
+        };
+        reader.onerror = () => this.showError('Impossible de lire la photo sélectionnée.', 'capture-screen');
         reader.readAsDataURL(file);
     }
 
     setCurrentImage(image) {
         this.currentImage = image;
         this.currentImageBase64 = image;
-        const preview = document.getElementById('image-preview');
-        preview.classList.add('has-image');
-        const existingImg = preview.querySelector('img');
-        if (existingImg) existingImg.remove();
-        const img = document.createElement('img');
-        img.src = image;
-        preview.appendChild(img);
-        document.getElementById('btn-next-capture').disabled = false;
+        this.currentBarcodeData = null;
+        clearTimeout(this.barcodeTimer);
     }
 
     handleBarcodeInput(event) {
-        const value = event.target.value.trim();
-        if (value.length > 0) {
-            this.currentBarcodeData = value;
-            document.getElementById('btn-next-capture').disabled = false;
+        clearTimeout(this.barcodeTimer);
+        this.currentBarcodeData = null;
+        const error = document.getElementById('barcode-error');
+        error.classList.add('hidden');
+        error.textContent = '';
+        const value = event.target.value.trim().replace(/[\s-]/g, '').toUpperCase();
+        if (value.length >= (this.currentItemType === 'book' ? 10 : 13)) {
+            this.barcodeTimer = setTimeout(() => this.submitBarcode(event.target.value), 800);
+        }
+    }
+
+    submitBarcode(value) {
+        const code = value.trim().replace(/[\s-]/g, '').toUpperCase();
+        const isValid = this.currentItemType === 'book'
+            ? this.validateISBN(code)
+            : /^\d{13}$/.test(code) && this.validateISBN(code);
+        if (!isValid) {
+            const error = document.getElementById('barcode-error');
+            error.textContent = this.currentItemType === 'book'
+                ? 'ISBN invalide. Vérifiez le numéro et réessayez.'
+                : 'EAN-13 invalide. Vérifiez le numéro et réessayez.';
+            error.classList.remove('hidden');
+            return;
+        }
+        if (this.currentItemType === 'book') {
+            this.searchScannedISBN(code);
         } else {
-            if (!this.currentImage) {
-                document.getElementById('btn-next-capture').disabled = true;
-            }
+            this.currentBarcodeData = code;
+            this.stopPhotoCamera();
+            this.showResults();
+            const status = document.getElementById('bibliographic-source');
+            status.textContent = 'La recherche par EAN pour les jeux n’est pas encore disponible. Saisissez les informations manuellement.';
+            status.classList.remove('hidden');
         }
     }
 
     processCapture() {
         this.stopPhotoCamera();
         this.stopISBNScanner();
-        if (!this.currentImage && !this.currentBarcodeData) {
-            this.showError('Veuillez fournir une image ou un code-barres');
+        if (!this.currentImage) {
+            this.showError('Veuillez fournir une image', 'capture-screen');
             return;
         }
-
-        // Afficher les résultats directement avec le formulaire vide
-        this.recognitionResults = {
-            title: { value: '', confidence: 0 },
-            author: { value: '', confidence: 0 },
-            edition: { value: '', confidence: 0 },
-            age: { value: '', confidence: 0 },
-        };
-
-        this.showResults();
+        this.resetResults();
+        this.showScreen('processing-screen');
+        document.getElementById('processing-message').textContent = 'Analyse de la photo en cours…';
+        this.analyzeImageWithFreeSolution();
     }
 
     // ============================================
@@ -438,13 +471,6 @@ class ScannerApp {
         }
 
         try {
-            const analyzeBtn = document.getElementById('btn-analyze');
-            const spinner = document.getElementById('analyze-spinner');
-            const originalText = analyzeBtn.textContent;
-
-            analyzeBtn.disabled = true;
-            spinner?.classList.remove('hidden');
-
             // Étape 1 : Détection de code-barres
             let barcodeDetected = null;
             if (!this.currentBarcodeData) {
@@ -461,27 +487,26 @@ class ScannerApp {
             await this.extractTextWithOCR(this.currentImage);
 
             // Étape 3 : Recherche dans Open Library (si ISBN pour un livre)
-            if (this.currentItemType === 'book' && this.currentBarcodeData) {
+            let outcome = null;
+            if (this.currentItemType === 'book' && this.currentBarcodeData && this.validateISBN(this.currentBarcodeData)) {
                 this.showNotification('🔍 Recherche bibliographique...');
-                await this.searchOpenLibrary(this.currentBarcodeData);
-            } else {
-                // Pour les jeux ou sans ISBN : utiliser les résultats OCR
+                outcome = await this.performBibliographicSearch(this.currentBarcodeData);
+            }
+            if (!this.recognitionResults) {
                 this.parseOCRForMetadata();
             }
 
-            this.populateResultsForm();
+            this.showResults();
+            if (outcome) this.displayBibliographicOutcome(outcome);
             this.showNotification('✅ Image analysée avec succès !');
 
         } catch (error) {
             console.error('Erreur lors de l\'analyse:', error);
             const errorMsg = this.getErrorMessage(error);
-            this.showError(`Erreur lors de l'analyse : ${errorMsg}`);
-        } finally {
-            const analyzeBtn = document.getElementById('btn-analyze');
-            const spinner = document.getElementById('analyze-spinner');
-            analyzeBtn.disabled = false;
-            spinner?.classList.add('hidden');
-            analyzeBtn.textContent = 'Analyser la photo';
+            this.showResults();
+            const searchError = document.getElementById('isbn-search-error');
+            searchError.textContent = `Erreur lors de l'analyse : ${errorMsg}. Revenez en arrière pour réessayer ou remplissez la fiche manuellement.`;
+            searchError.classList.remove('hidden');
         }
     }
 
@@ -965,49 +990,6 @@ class ScannerApp {
         return false;
     }
 
-    async searchOpenLibrary(scannedISBN) {
-        const isbn = (typeof scannedISBN === 'string'
-            ? scannedISBN : document.getElementById('field-isbn-manual').value).trim();
-        if (!isbn) {
-            this.showError('Veuillez entrer un ISBN');
-            return;
-        }
-
-        // Valider l'ISBN avant la recherche
-        if (!this.validateISBN(isbn)) {
-            this.recognitionResults = null;
-            this.populateResultsForm();
-            this.displayCoverImage();
-            document.getElementById('bibliographic-source').classList.add('hidden');
-            this.showError('ISBN invalide. Vérifiez le numéro et réessayez.');
-            return;
-        }
-
-        try {
-            this.currentBarcodeData = isbn.replace(/[\s-]/g, '').toUpperCase();
-            document.getElementById('field-isbn-manual').value = this.currentBarcodeData;
-            const btn = document.getElementById('btn-search-library');
-            if (btn) btn.disabled = true;
-
-            const outcome = await this.performBibliographicSearch(isbn);
-            this.populateResultsForm();
-            this.displayCoverImage();
-            document.getElementById('image-display').classList.toggle(
-                'hidden', !this.currentImage && !this.recognitionResults?.coverUrl
-            );
-            this.checkConfidenceWarnings();
-            document.getElementById('isbn-search-error').classList.add('hidden');
-            this.displayBibliographicOutcome(outcome);
-
-        } catch (error) {
-            console.error('Erreur:', error);
-            this.showError(`Erreur lors de la recherche : ${this.getErrorMessage(error)}`);
-        } finally {
-            const btn = document.getElementById('btn-search-library');
-            if (btn) btn.disabled = false;
-        }
-    }
-
     async performBibliographicSearch(isbn) {
         if (!this.validateISBN(isbn)) {
             throw new Error('ISBN invalide');
@@ -1433,13 +1415,15 @@ class ScannerApp {
         };
     }
 
-    showError(message) {
+    showError(message, retryScreen = 'results-screen') {
+        this.retryScreen = retryScreen;
         document.getElementById('error-message').textContent = message;
         this.showScreen('error-screen');
     }
 
     retry() {
-        this.showScreen('results-screen');
+        if (this.retryScreen === 'capture-screen') this.resetCapture();
+        this.showScreen(this.retryScreen);
     }
 
     // ============================================
@@ -1447,18 +1431,16 @@ class ScannerApp {
     // ============================================
 
     resetCapture() {
+        clearTimeout(this.barcodeTimer);
         this.currentImage = null;
         this.currentImageBase64 = null;
         this.currentBarcodeData = null;
 
-        const preview = document.getElementById('image-preview');
-        preview.classList.remove('has-image');
-        const img = preview.querySelector('img');
-        if (img) img.remove();
-
         document.getElementById('file-input').value = '';
         document.getElementById('barcode-input').value = '';
-        document.getElementById('btn-next-capture').disabled = true;
+        const error = document.getElementById('barcode-error');
+        error.textContent = '';
+        error.classList.add('hidden');
     }
 
     resetResults() {
@@ -1469,7 +1451,6 @@ class ScannerApp {
         searchError.classList.add('hidden');
         searchError.textContent = '';
         document.getElementById('field-title').value = '';
-        document.getElementById('field-isbn-manual').value = '';
         document.getElementById('field-author').value = '';
         document.getElementById('field-edition').value = '';
         document.getElementById('field-age').value = '';
@@ -1479,6 +1460,13 @@ class ScannerApp {
         });
 
         this.recognitionResults = null;
+        this.ocrResults = null;
+        this.ocrText = '';
+        this.ocrVisible = true;
+        document.getElementById('ocr-preview-container').classList.add('hidden');
+        document.getElementById('ocr-detected-text').classList.remove('hidden');
+        document.getElementById('ocr-detected-text').textContent = '';
+        document.getElementById('btn-toggle-ocr').textContent = 'Masquer';
     }
 
     resetAll() {
