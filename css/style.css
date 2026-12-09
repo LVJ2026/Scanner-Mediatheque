@@ -75,8 +75,37 @@ body {
 .screen {
     display: none;
     flex-direction: column;
-    min-height: 100vh;
+    flex: 1;
     animation: fadeIn var(--transition-normal);
+}
+
+.app-footer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--spacing-xs);
+    padding: var(--spacing-md) var(--spacing-sm);
+    border-top: 1px solid var(--color-border);
+    text-align: center;
+    font-size: 0.875rem;
+}
+
+.bgg-logo-link {
+    display: inline-block;
+    background: #fff;
+    border-radius: var(--border-radius);
+    padding: 4px 8px;
+    line-height: 0;
+}
+
+.bgg-logo-link img {
+    width: 200px;
+    max-width: 100%;
+    height: auto;
+}
+
+.bgg-credit a {
+    color: var(--color-primary);
 }
 
 .screen.active {
