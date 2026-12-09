@@ -144,6 +144,93 @@ function parseBggThing(fullXml) {
 
 const BGG_CACHE_TTL = 7 * 24 * 3600;
 
+const TAVILY_SEARCH_URL = 'https://api.tavily.com/search';
+const WEB_CACHE_TTL = 30 * 24 * 3600;
+const MIN_AGREEING_DOMAINS = 2;
+
+function registrableDomain(url) {
+    try {
+        return new URL(url).hostname.replace(/^www\./, '').split('.').slice(-2).join('.');
+    } catch {
+        return null;
+    }
+}
+
+// Titre d'une fiche produit : premier segment du titre de page (les suffixes de site viennent après), sans mention générique.
+export function extractProductTitle(pageTitle) {
+    const first = String(pageTitle ?? '').split(/\s+[|–—-]\s+/)[0]
+        .replace(/\s*[([][^)\]]*(?:jeu|ans|joueurs?|\d+\s*€)[^)\]]*[)\]]\s*$/i, '')
+        .replace(/\s+(?:jeu de soci[ée]t[ée]|jeu éducatif|jeu d'ambiance)\s*$/i, '')
+        .trim();
+    return first.length >= 3 && first.length <= 120 ? first : null;
+}
+
+// Un titre n'est retenu que si au moins 2 domaines distincts donnent le même titre, dans des résultats qui
+// mentionnent l'EAN ; les titres génériques et le titre original répété sont toujours rejetés.
+export function pickFrenchTitleFromResults(results, { ean, originalTitle }) {
+    const votes = new Map();
+    for (const item of results) {
+        const text = normalizeText(`${item.title} ${item.description} ${item.url}`);
+        const domain = registrableDomain(item.url);
+        const title = extractProductTitle(item.title);
+        if (!text.replace(/ /g, '').includes(ean) || !domain || !title) continue;
+        const usable = usableFrenchTitle(title, originalTitle);
+        if (!usable) continue;
+        const key = normalizeText(usable);
+        const vote = votes.get(key) || { title: usable, domains: new Set() };
+        vote.domains.add(domain);
+        votes.set(key, vote);
+    }
+    const winners = [...votes.values()].filter(v => v.domains.size >= MIN_AGREEING_DOMAINS)
+        .sort((a, b) => b.domains.size - a.domains.size);
+    if (!winners.length) return null;
+    if (winners.length > 1 && winners[0].domains.size === winners[1].domains.size) return null;
+    return { title: winners[0].title, domains: [...winners[0].domains] };
+}
+
+async function tavilySearch(query, apiKey) {
+    const response = await fetch(TAVILY_SEARCH_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify({ query, search_depth: 'basic', max_results: 5 }),
+        signal: AbortSignal.timeout(8000)
+    });
+    if (!response.ok) throw new Error(`Tavily HTTP ${response.status}`);
+    const data = await response.json();
+    return (data?.results || []).map(r => ({
+        title: r.title || '', description: r.content || '', url: r.url || ''
+    }));
+}
+
+// Recherche Web complémentaire : une seule requête Tavily par EAN, résultat (même négatif) mis en cache 30 jours.
+// Un échec n'est pas mis en cache et n'entraîne aucune seconde requête.
+export async function findFrenchTitleOnWeb({ ean, originalTitle, apiKey }) {
+    const cache = typeof caches !== 'undefined' ? caches.default : null;
+    const cacheKey = new Request(`https://cache.scanner-mediatheque.invalid/web-title-v2/${encodeURIComponent(ean)}`);
+    if (cache) {
+        try {
+            const hit = await cache.match(cacheKey);
+            if (hit) return (await hit.json()).match;
+        } catch (error) {
+            console.error('Lecture du cache impossible :', error);
+        }
+    }
+
+    const results = await tavilySearch(`${ean} jeu de société`, apiKey);
+    const match = pickFrenchTitleFromResults(results, { ean, originalTitle });
+
+    if (cache) {
+        try {
+            await cache.put(cacheKey, new Response(JSON.stringify({ match }), {
+                headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${WEB_CACHE_TTL}` }
+            }));
+        } catch (error) {
+            console.error('Écriture du cache impossible :', error);
+        }
+    }
+    return match;
+}
+
 // Une seule requête BGG par jeu (versions=1), mise en cache 7 jours ; en cas de 429 on n'insiste pas.
 async function fetchBgg(bggId, token) {
     const cache = typeof caches !== 'undefined' ? caches.default : null;
@@ -255,6 +342,19 @@ export async function onRequest({ request, env }) {
                 const publishers = [...new Set(french.unconfirmed.map(v => v.publisher).filter(Boolean))];
                 if (publishers.length === 1) result.publisher = publishers[0];
                 result.warnings.push('Une version française existe sur BoardGameGeek mais son titre commercial n’est pas confirmé : titre original conservé.');
+            }
+            if (!french.confirmed.length && env.TAVILY_API_KEY) {
+                try {
+                    const web = await findFrenchTitleOnWeb({
+                        ean, originalTitle: result.originalTitle, apiKey: env.TAVILY_API_KEY
+                    });
+                    if (web) {
+                        result.title = web.title;
+                        result.warnings.push(`Titre français proposé d’après le Web (${web.domains.join(', ')}) : vérifiez-le.`);
+                    }
+                } catch (error) {
+                    console.error('Recherche Web indisponible :', error);
+                }
             }
         } catch (error) {
             console.error('BGG indisponible :', error);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isGenericVersionName, usableFrenchTitle, onRequest } from '../functions/api/lookup-game.js';
+import { isGenericVersionName, usableFrenchTitle, onRequest, pickFrenchTitleFromResults, extractProductTitle } from '../functions/api/lookup-game.js';
 
 const GENERIC_NAMES = [
     'Multilingual edition',
@@ -72,4 +72,80 @@ test('un vrai titre de version française est proposé, le titre original reste 
     assert.equal(result.originalTitle, ORIGINAL);
     assert.equal(result.publisher, 'HABA');
     assert.deepEqual(result.warnings, []);
+});
+
+const EAN = '4006381333931';
+const FRENCH = 'L\'ours savant apprend à compter';
+const hit = (url, title, extra = EAN) => ({ title, url, description: `Jeu HABA ${extra}` });
+const ctx = { ean: EAN, originalTitle: ORIGINAL };
+
+test('extraction du titre produit : suffixes de site retirés', () => {
+    assert.equal(extractProductTitle(`${FRENCH} - Philibert`), FRENCH);
+    assert.equal(extractProductTitle(`${FRENCH} | Amazon.fr`), FRENCH);
+});
+
+test('titre français retenu seulement si 2 domaines différents concordent', () => {
+    const two = [hit('https://www.philibert.fr/p/1', `${FRENCH} - Philibert`), hit('https://www.king-jouet.com/p/2', `${FRENCH.toUpperCase()} | King Jouet`)];
+    assert.equal(pickFrenchTitleFromResults(two, ctx).title, FRENCH);
+    assert.equal(pickFrenchTitleFromResults([two[0], hit('https://www.philibert.fr/p/9', `${FRENCH} - Philibert`)], ctx), null);
+    assert.equal(pickFrenchTitleFromResults([two[0]], ctx), null);
+});
+
+test('résultats sans EAN, titre original ou désignation générique : rejetés', () => {
+    const noEan = [hit('https://a.fr/1', FRENCH, ''), hit('https://b.fr/1', FRENCH, '')];
+    assert.equal(pickFrenchTitleFromResults(noEan, ctx), null);
+    const generic = [hit('https://a.fr/1', 'Multilingual edition - A'), hit('https://b.fr/1', 'Édition française | B')];
+    assert.equal(pickFrenchTitleFromResults(generic, ctx), null);
+    const original = [hit('https://a.fr/1', `${ORIGINAL} - A`), hit('https://b.fr/1', `${ORIGINAL} | B`)];
+    assert.equal(pickFrenchTitleFromResults(original, ctx), null);
+});
+
+test('recherche Tavily : une seule requête basic de 5 résultats max, titre français proposé ou titre original conservé', async () => {
+    const realFetch = globalThis.fetch;
+    let tavilyCalls = [];
+    const run = async (tavilyResponse) => {
+        tavilyCalls = [];
+        globalThis.fetch = async (url, options) => {
+            if (url.includes('gameupc')) return new Response(JSON.stringify({ bgg_info_status: 'verified', bgg_info: [{ id: 1, name: ORIGINAL, confidence: 99 }] }));
+            if (url.includes('tavily')) {
+                tavilyCalls.push({ url, options });
+                return tavilyResponse();
+            }
+            return new Response(bggXml(['Multilingual edition']));
+        };
+        const response = await onRequest({
+            request: new Request(`http://localhost/api/lookup-game?ean=${EAN}`),
+            env: { BGG_API_TOKEN: 'test', TAVILY_API_KEY: 'tvly-test' }
+        });
+        return response.json();
+    };
+    const tavilyResults = (...items) => () => new Response(JSON.stringify({
+        results: items.map(({ title, url, description }) => ({ title, url, content: description }))
+    }));
+    try {
+        const found = await run(tavilyResults(hit('https://a.fr/1', `${FRENCH} - A`), hit('https://b.fr/1', `${FRENCH} | B`)));
+        assert.equal(found.title, FRENCH);
+        assert.equal(found.originalTitle, ORIGINAL);
+        assert.equal(found.publisher, 'HABA');
+        assert.equal(tavilyCalls.length, 1);
+        assert.equal(tavilyCalls[0].url, 'https://api.tavily.com/search');
+        assert.equal(tavilyCalls[0].options.method, 'POST');
+        assert.equal(tavilyCalls[0].options.headers.Authorization, 'Bearer tvly-test');
+        const body = JSON.parse(tavilyCalls[0].options.body);
+        assert.equal(body.search_depth, 'basic');
+        assert.equal(body.max_results, 5);
+        assert.match(body.query, new RegExp(EAN));
+
+        const single = await run(tavilyResults(hit('https://a.fr/1', `${FRENCH} - A`)));
+        assert.equal(single.title, ORIGINAL);
+        assert.equal(single.originalTitle, ORIGINAL);
+        assert.equal(tavilyCalls.length, 1);
+
+        const failed = await run(() => new Response('{}', { status: 429 }));
+        assert.equal(failed.title, ORIGINAL);
+        assert.equal(failed.originalTitle, ORIGINAL);
+        assert.equal(tavilyCalls.length, 1);
+    } finally {
+        globalThis.fetch = realFetch;
+    }
 });

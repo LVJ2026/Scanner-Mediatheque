@@ -22,4 +22,5 @@ vars = { ENVIRONMENT = "production" }
 # GRIST_TABLE_ID - ID technique de la table Grist
 # GAMEUPC_API_KEY - Clé GameUPC (en-tête x-api-key)
 # BGG_API_TOKEN - Jeton d'application BoardGameGeek (en-tête Authorization: Bearer)
+# TAVILY_API_KEY - Optionnel, clé Tavily Search API (titre français des jeux quand BGG ne le donne pas)
 # GAMEUPC_BASE_URL - Optionnel, défaut https://api.gameupc.com/v1
