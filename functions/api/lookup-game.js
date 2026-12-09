@@ -156,35 +156,145 @@ function registrableDomain(url) {
     }
 }
 
-// Titre d'une fiche produit : premier segment du titre de page (les suffixes de site viennent après), sans mention générique.
-export function extractProductTitle(pageTitle) {
-    const first = String(pageTitle ?? '').split(/\s+[|–—-]\s+/)[0]
+// Sites spécialisés jeux de société (éditeurs, distributeurs, catalogues) : seuls sources « fiables » de la règle A.
+const TRUSTED_DOMAINS = new Set([
+    'philibert.fr', 'tric-trac.net', 'trictrac.net', 'ludovox.fr', 'okkazeo.com', 'bcd-jeux.fr',
+    'ludum.fr', 'myludo.fr', 'espritjeu.com', 'boardgamegeek.com', 'ludifolie.com', 'cultura.com'
+]);
+// Sites de petites annonces / contenus utilisateurs / réseaux : jamais retenus comme preuve.
+const UNRELIABLE_DOMAINS = new Set([
+    'ebay.fr', 'ebay.com', 'leboncoin.fr', 'vinted.fr', 'facebook.com', 'pinterest.com', 'pinterest.fr',
+    'youtube.com', 'reddit.com', 'instagram.com', 'tiktok.com', 'wikipedia.org'
+]);
+const PUBLISHER_NOISE = new Set(['france', 'gmbh', 'games', 'game', 'editions', 'edition', 'verlag', 'spiele', 'sas', 'sarl', 'ltd', 'inc', 'jeux', 'ag', 'co', 'kg']);
+const BAD_TITLE_WORDS = /\b(?:jeux? de societe|catalogue|boutique|achat|acheter|comparateur|avis|promo|promotion|soldes?|prix|livraison|panier|categorie|resultats?|accueil|telecharger|pdf|regles?)\b/;
+
+function publisherKey(publisher) {
+    return normalizeText(publisher).split(' ').filter(word => word && !PUBLISHER_NOISE.has(word)).join(' ');
+}
+
+function escapeRegExp(value) {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Normalisation avec correspondance des positions vers le texte d'origine (pour retrouver la casse du titre).
+function normalizeWithMap(raw) {
+    let norm = '';
+    const map = [];
+    let lastSpace = true;
+    for (let i = 0; i < raw.length; i++) {
+        for (const ch of raw[i].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()) {
+            if (/[a-z0-9]/.test(ch)) {
+                norm += ch;
+                map.push(i);
+                lastSpace = false;
+            } else if (!lastSpace) {
+                norm += ' ';
+                map.push(i);
+                lastSpace = true;
+            }
+        }
+    }
+    return { norm, map };
+}
+
+// Titre d'une fiche produit : premier segment du titre de page (les suffixes de site viennent après),
+// en ignorant les segments qui ne sont que le nom de l'éditeur.
+export function extractProductTitle(pageTitle, publisher = '') {
+    const key = publisherKey(publisher);
+    const segments = String(pageTitle ?? '').split(/\s+[|–—-]\s+/)
+        .map(segment => segment.trim())
+        .filter(segment => segment && !(key && publisherKey(segment) === key));
+    const first = (segments[0] || '')
         .replace(/\s*[([][^)\]]*(?:jeu|ans|joueurs?|\d+\s*€)[^)\]]*[)\]]\s*$/i, '')
         .replace(/\s+(?:jeu de soci[ée]t[ée]|jeu éducatif|jeu d'ambiance)\s*$/i, '')
         .trim();
     return first.length >= 3 && first.length <= 120 ? first : null;
 }
 
-// Un titre n'est retenu que si au moins 2 domaines distincts donnent le même titre, dans des résultats qui
-// mentionnent l'EAN ; les titres génériques et le titre original répété sont toujours rejetés.
-export function pickFrenchTitleFromResults(results, { ean, originalTitle }) {
+// Candidat accepté seulement s'il est un vrai titre : ni générique, ni titre original (ou contenant l'original),
+// ni nom d'éditeur, ni libellé de page de catalogue.
+function validCandidate(title, { originalTitle, publisher }) {
+    const usable = title ? usableFrenchTitle(title, originalTitle) : null;
+    if (!usable || usable.length > 100) return null;
+    const norm = normalizeText(usable);
+    if (norm.includes(normalizeText(originalTitle))) return null;
+    if (publisherKey(publisher) && norm === publisherKey(publisher)) return null;
+    if (BAD_TITLE_WORDS.test(norm)) return null;
+    return usable;
+}
+
+// Règle A : la source (de confiance) associe explicitement titre original + éditeur à un titre français, soit
+// « Titre original : <original> » sur une fiche dont le titre est le titre français, soit « <original> (titre français : …) ».
+function explicitFrenchTitle(item, domain, ctx) {
+    const pubKey = publisherKey(ctx.publisher);
+    if (!pubKey || !(TRUSTED_DOMAINS.has(domain) || domain.split('.')[0] === pubKey.replace(/ /g, ''))) return null;
+    const raw = `${item.title}\n${item.description}`;
+    const { norm, map } = normalizeWithMap(raw);
+    const original = normalizeText(ctx.originalTitle);
+    if (!norm.includes(original) || !norm.includes(pubKey)) return null;
+
+    const afterLabel = new RegExp(`(?:titre original|original title|titre d origine|titre vo)\\s+${escapeRegExp(original)}`);
+    if (afterLabel.test(norm)) {
+        const candidate = validCandidate(extractProductTitle(item.title, ctx.publisher), ctx);
+        if (candidate) return candidate;
+    }
+
+    const labelled = new RegExp(`${escapeRegExp(original)}\\s+(?:titre francais|titre en francais|version francaise|en francais|vf)\\s+`).exec(norm);
+    if (labelled) {
+        const start = map[labelled.index + labelled[0].length];
+        if (start !== undefined) {
+            const candidate = raw.slice(start).split(/[\n.;|)]|\s[-–—]\s/)[0].replace(/^["«“'‘\s]+|["»”'’\s]+$/g, '');
+            return validCandidate(candidate, ctx);
+        }
+    }
+    return null;
+}
+
+// Retient un titre français seulement si :
+//  A) une source de confiance l'associe explicitement au titre original et à l'éditeur ; ou
+//  B) au moins 2 domaines indépendants donnent exactement le même titre ET confirment l'identité du jeu
+//     (EAN présent, ou titre original + éditeur présents).
+// Plusieurs titres concurrents, ou égalité : aucun titre. Aucune traduction n'est jamais produite.
+export function pickFrenchTitleFromResults(results, ctx) {
+    const { ean, originalTitle, publisher } = ctx;
+    const pubKey = publisherKey(publisher);
+    const explicit = new Map();
     const votes = new Map();
     for (const item of results) {
-        const text = normalizeText(`${item.title} ${item.description} ${item.url}`);
         const domain = registrableDomain(item.url);
-        const title = extractProductTitle(item.title);
-        if (!text.replace(/ /g, '').includes(ean) || !domain || !title) continue;
-        const usable = usableFrenchTitle(title, originalTitle);
-        if (!usable) continue;
-        const key = normalizeText(usable);
-        const vote = votes.get(key) || { title: usable, domains: new Set() };
+        if (!domain || UNRELIABLE_DOMAINS.has(domain)) continue;
+
+        const fromA = explicitFrenchTitle(item, domain, ctx);
+        if (fromA) {
+            const key = normalizeText(fromA);
+            const entry = explicit.get(key) || { title: fromA, domains: new Set() };
+            entry.domains.add(domain);
+            explicit.set(key, entry);
+        }
+
+        const text = normalizeText(`${item.title} ${item.description} ${item.url}`);
+        const identity = text.replace(/ /g, '').includes(ean)
+            || (text.includes(normalizeText(originalTitle)) && pubKey && text.includes(pubKey));
+        const title = identity ? validCandidate(extractProductTitle(item.title, publisher), ctx) : null;
+        if (!title) continue;
+        const key = normalizeText(title);
+        const vote = votes.get(key) || { title, domains: new Set() };
         vote.domains.add(domain);
         votes.set(key, vote);
     }
+
+    if (explicit.size === 1) {
+        const [entry] = explicit.values();
+        return { title: entry.title, domains: [...entry.domains] };
+    }
+    if (explicit.size > 1) return null;
+
+    const score = vote => vote.domains.size + [...vote.domains].filter(d => TRUSTED_DOMAINS.has(d)).length;
     const winners = [...votes.values()].filter(v => v.domains.size >= MIN_AGREEING_DOMAINS)
-        .sort((a, b) => b.domains.size - a.domains.size);
+        .sort((a, b) => score(b) - score(a));
     if (!winners.length) return null;
-    if (winners.length > 1 && winners[0].domains.size === winners[1].domains.size) return null;
+    if (winners.length > 1 && score(winners[0]) === score(winners[1])) return null;
     return { title: winners[0].title, domains: [...winners[0].domains] };
 }
 
@@ -204,9 +314,9 @@ async function tavilySearch(query, apiKey) {
 
 // Recherche Web complémentaire : une seule requête Tavily par EAN, résultat (même négatif) mis en cache 30 jours.
 // Un échec n'est pas mis en cache et n'entraîne aucune seconde requête.
-export async function findFrenchTitleOnWeb({ ean, originalTitle, apiKey }) {
+export async function findFrenchTitleOnWeb({ ean, originalTitle, publisher, apiKey }) {
     const cache = typeof caches !== 'undefined' ? caches.default : null;
-    const cacheKey = new Request(`https://cache.scanner-mediatheque.invalid/web-title-v2/${encodeURIComponent(ean)}`);
+    const cacheKey = new Request(`https://cache.scanner-mediatheque.invalid/web-title-v3/${encodeURIComponent(ean)}`);
     if (cache) {
         try {
             const hit = await cache.match(cacheKey);
@@ -216,8 +326,9 @@ export async function findFrenchTitleOnWeb({ ean, originalTitle, apiKey }) {
         }
     }
 
-    const results = await tavilySearch(`${ean} jeu de société`, apiKey);
-    const match = pickFrenchTitleFromResults(results, { ean, originalTitle });
+    const query = `"${originalTitle}" ${publisher || ''} titre français jeu de société ${ean}`.replace(/\s+/g, ' ').trim();
+    const results = await tavilySearch(query, apiKey);
+    const match = pickFrenchTitleFromResults(results, { ean, originalTitle, publisher: publisher || '' });
 
     if (cache) {
         try {
@@ -346,7 +457,7 @@ export async function onRequest({ request, env }) {
             if (!french.confirmed.length && env.TAVILY_API_KEY) {
                 try {
                     const web = await findFrenchTitleOnWeb({
-                        ean, originalTitle: result.originalTitle, apiKey: env.TAVILY_API_KEY
+                        ean, originalTitle: result.originalTitle, publisher: result.publisher, apiKey: env.TAVILY_API_KEY
                     });
                     if (web) {
                         result.title = web.title;
