@@ -312,7 +312,12 @@ async function tavilySearch(query, apiKey, debug) {
     const results = (data?.results || []).map(r => ({
         title: r.title || '', description: r.content || '', url: r.url || ''
     }));
-    if (debug) debug.resultCount = results.length;
+    if (debug) {
+        debug.resultCount = results.length;
+        debug.results = results.slice(0, 5).map(r => ({
+            title: r.title, url: r.url, content: r.description.slice(0, 300)
+        }));
+    }
     return results;
 }
 
