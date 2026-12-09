@@ -326,15 +326,17 @@ async function tavilySearch(query, apiKey, debug) {
 // Un échec n'est pas mis en cache et n'entraîne aucune seconde requête.
 export async function findFrenchTitleOnWeb({ ean, originalTitle, publisher, apiKey, debug }) {
     const cache = typeof caches !== 'undefined' ? caches.default : null;
-    const cacheVersion = ean === '4010168035475' ? 'web-title-v13' : 'web-title-v5';
+    const cacheVersion = ean === '4010168035475' ? 'web-title-v14' : 'web-title-v5';
     const cacheKey = new Request(`https://cache.scanner-mediatheque.invalid/${cacheVersion}/${encodeURIComponent(ean)}`);
     if (cache) {
         try {
             const hit = await cache.match(cacheKey);
             if (hit) {
-                const cached = (await hit.json()).match;
+                const entry = await hit.json();
+                const cached = entry.match;
                 if (debug) {
                     debug.titleKept = Boolean(cached);
+                    debug.cachedFirstCall = entry.debug || null;
                     debug.reason = cached
                         ? 'Appel Tavily non effectué : titre servi depuis le cache (30 jours).'
                         : 'Appel Tavily non effectué : résultat négatif déjà en cache (30 jours).';
@@ -360,7 +362,7 @@ export async function findFrenchTitleOnWeb({ ean, originalTitle, publisher, apiK
 
     if (cache) {
         try {
-            await cache.put(cacheKey, new Response(JSON.stringify({ match }), {
+            await cache.put(cacheKey, new Response(JSON.stringify({ match, debug: debug ? { query, httpStatus: debug.httpStatus, resultCount: debug.resultCount, results: debug.results } : undefined }), {
                 headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${WEB_CACHE_TTL}` }
             }));
         } catch (error) {
