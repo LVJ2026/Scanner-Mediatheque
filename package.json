@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "python -m http.server 8000",
     "dev:node": "npx http-server",
+    "test": "node --test tests/",
     "build": "npm run build:functions",
     "build:functions": "cd functions && wrangler deploy --dry-run",
     "deploy": "wrangler pages deploy . --project-name=scanner-mediatheque",
