@@ -345,7 +345,7 @@ export async function findFrenchTitleOnWeb({ ean, originalTitle, publisher, apiK
         }
     }
 
-    const query = `"${originalTitle}" ${publisher || ''} titre français jeu de société ${ean}`.replace(/\s+/g, ' ').trim();
+    const query = `"${originalTitle}" ${publisher || ''} ${ean} jeu de société édition française titre français nom commercial`.replace(/\s+/g, ' ').trim();
     const results = await tavilySearch(query, apiKey, debug);
     const match = pickFrenchTitleFromResults(results, { ean, originalTitle, publisher: publisher || '' });
     if (debug) {
