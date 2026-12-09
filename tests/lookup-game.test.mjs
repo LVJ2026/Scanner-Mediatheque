@@ -181,8 +181,8 @@ test('recherche Tavily : une seule requête basic de 5 résultats max, titre fra
         const body = JSON.parse(tavilyCalls[0].options.body);
         assert.equal(body.search_depth, 'basic');
         assert.equal(body.max_results, 5);
-        for (const part of [ORIGINAL, 'HABA']) assert.match(body.query, new RegExp(part));
-        assert.equal(body.include_domains.includes('philibertnet.com'), true);
+        for (const part of [ORIGINAL, 'HABA', 'titre original']) assert.match(body.query, new RegExp(part));
+        assert.equal('include_domains' in body, false);
 
         const noEan = await run(tavilyResults(source('https://www.philibert.fr/p/1', `${FRENCH} - Philibert`,
             `Jeu HABA. Titre original : ${ORIGINAL}.`)));

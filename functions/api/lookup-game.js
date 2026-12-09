@@ -162,11 +162,6 @@ const TRUSTED_DOMAINS = new Set([
     'ludum.fr', 'myludo.fr', 'espritjeu.com', 'boardgamegeek.com', 'ludifolie.com', 'cultura.com',
     'philibertnet.com', '1jour-1jeu.com'
 ]);
-// Domaines francophones interrogés par Tavily (le titre original allemand ramène sinon des pages allemandes).
-const FRENCH_SEARCH_DOMAINS = [
-    'philibertnet.com', '1jour-1jeu.com', 'ludum.fr', 'tric-trac.net', 'okkazeo.com',
-    'myludo.fr', 'espritjeu.com', 'ludovox.fr', 'bcd-jeux.fr', 'ludifolie.com'
-];
 // Sites de petites annonces / contenus utilisateurs / réseaux : jamais retenus comme preuve.
 const UNRELIABLE_DOMAINS = new Set([
     'ebay.fr', 'ebay.com', 'leboncoin.fr', 'vinted.fr', 'facebook.com', 'pinterest.com', 'pinterest.fr',
@@ -309,7 +304,7 @@ async function tavilySearch(query, apiKey, debug) {
     const response = await fetch(TAVILY_SEARCH_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify({ query, search_depth: 'basic', max_results: 5, include_domains: FRENCH_SEARCH_DOMAINS }),
+        body: JSON.stringify({ query, search_depth: 'basic', max_results: 5 }),
         signal: AbortSignal.timeout(8000)
     });
     if (debug) debug.httpStatus = response.status;
@@ -331,7 +326,7 @@ async function tavilySearch(query, apiKey, debug) {
 // Un échec n'est pas mis en cache et n'entraîne aucune seconde requête.
 export async function findFrenchTitleOnWeb({ ean, originalTitle, publisher, apiKey, debug }) {
     const cache = typeof caches !== 'undefined' ? caches.default : null;
-    const cacheVersion = ean === '4010168035475' ? 'web-title-v11' : 'web-title-v5';
+    const cacheVersion = ean === '4010168035475' ? 'web-title-v12' : 'web-title-v5';
     const cacheKey = new Request(`https://cache.scanner-mediatheque.invalid/${cacheVersion}/${encodeURIComponent(ean)}`);
     if (cache) {
         try {
@@ -351,7 +346,7 @@ export async function findFrenchTitleOnWeb({ ean, originalTitle, publisher, apiK
         }
     }
 
-    const query = `"${originalTitle}" ${publisher || ''}`.replace(/\s+/g, ' ').trim();
+    const query = `"${originalTitle}" "titre original" ${publisher || ''} jeu de société`.replace(/\s+/g, ' ').trim();
     const results = await tavilySearch(query, apiKey, debug);
     const match = pickFrenchTitleFromResults(results, { ean, originalTitle, publisher: publisher || '' });
     if (debug) {
