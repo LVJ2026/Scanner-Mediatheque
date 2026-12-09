@@ -40,8 +40,76 @@ function attribute(tag, name) {
     return match ? decodeXml(match[1]) : null;
 }
 
+const GENERIC_VERSION_WORDS = new Set([
+    'french', 'francais', 'francaise', 'france', 'fr', 'vf', 'edition', 'version',
+    'ed', 'language', 'langue', 'the', 'la', 'le', 'l', 'de', 'en'
+]);
+
+function normalizeText(value) {
+    return value
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+}
+
+function isGenericVersionName(name) {
+    return normalizeText(name).split(' ').filter(Boolean).every(word => GENERIC_VERSION_WORDS.has(word));
+}
+
+// Le nom d'une version BGG est un champ libre : on ne l'accepte comme titre français
+// que s'il n'est ni générique (« French edition »), ni identique au titre original.
+function usableFrenchTitle(versionName, originalTitle) {
+    const cleaned = versionName
+        .replace(/\s*[([]([^)\]]*)[)\]]\s*$/, (whole, inner) => (isGenericVersionName(inner) ? '' : whole))
+        .trim();
+    if (!cleaned || isGenericVersionName(cleaned)) return null;
+    if (originalTitle && normalizeText(cleaned) === normalizeText(originalTitle)) return null;
+    return cleaned;
+}
+
+// Versions dont la langue (<link type="language">) est « French », avec nom, éditeur et année rattachés à la même version.
+function parseFrenchVersions(xml, originalTitle) {
+    const items = xml.match(/<item\s[^>]*type="boardgameversion"[^>]*>[\s\S]*?<\/item>/g) || [];
+    const unconfirmed = [];
+    const confirmed = [];
+    const seen = new Set();
+    for (const item of items) {
+        const tags = item.match(/<(?:name|yearpublished|link)\s[^>]*>/g) || [];
+        let name = null;
+        let year = null;
+        let publisher = null;
+        let french = false;
+        for (const tag of tags) {
+            if (tag.startsWith('<name') && attribute(tag, 'type') === 'primary' && !name) {
+                name = attribute(tag, 'value');
+            } else if (tag.startsWith('<yearpublished') && year === null) {
+                year = Number(attribute(tag, 'value')) || null;
+            } else if (tag.startsWith('<link')) {
+                const type = attribute(tag, 'type');
+                if (type === 'language' && attribute(tag, 'value') === 'French') french = true;
+                else if (type === 'boardgamepublisher' && !publisher) publisher = attribute(tag, 'value');
+            }
+        }
+        if (!french || !name) continue;
+        if (publisher && /^\(?(?:uncredited|web|unknown)\)?/i.test(publisher)) publisher = null;
+        const title = usableFrenchTitle(name, originalTitle);
+        if (!title) {
+            unconfirmed.push({ publisher });
+            continue;
+        }
+        const key = `${normalizeText(title)}|${normalizeText(publisher || '')}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        confirmed.push({ title, publisher: publisher || '', year });
+    }
+    return { confirmed, unconfirmed };
+}
+
 // Extrait titre, éditeur et âge minimal de la réponse XML de BGG (<name>, <link type="boardgamepublisher">, <minage>).
-function parseBggThing(xml) {
+function parseBggThing(fullXml) {
+    const xml = fullXml.replace(/<versions>[\s\S]*<\/versions>/, '');
     const tags = xml.match(/<(?:name|minage|link)\s[^>]*>/g) || [];
     let title = null;
     let age = null;
@@ -56,16 +124,41 @@ function parseBggThing(xml) {
             publisher = attribute(tag, 'value');
         }
     }
-    return { title, publisher, age };
+    return { title, publisher, age, french: parseFrenchVersions(fullXml, title) };
 }
 
+const BGG_CACHE_TTL = 7 * 24 * 3600;
+
+// Une seule requête BGG par jeu (versions=1), mise en cache 7 jours ; en cas de 429 on n'insiste pas.
 async function fetchBgg(bggId, token) {
-    const response = await fetch(`${BGG_THING_URL}?id=${encodeURIComponent(bggId)}`, {
+    const cache = typeof caches !== 'undefined' ? caches.default : null;
+    const cacheKey = new Request(`https://cache.scanner-mediatheque.invalid/bgg-thing-v1/${encodeURIComponent(bggId)}`);
+    if (cache) {
+        try {
+            const hit = await cache.match(cacheKey);
+            if (hit) return await hit.json();
+        } catch (error) {
+            console.error('Lecture du cache impossible :', error);
+        }
+    }
+
+    const response = await fetch(`${BGG_THING_URL}?id=${encodeURIComponent(bggId)}&versions=1`, {
         headers: { Authorization: `Bearer ${token}` },
         signal: AbortSignal.timeout(8000)
     });
     if (!response.ok) throw new Error(`BGG HTTP ${response.status}`);
-    return parseBggThing(await response.text());
+    const parsed = parseBggThing(await response.text());
+
+    if (cache) {
+        try {
+            await cache.put(cacheKey, new Response(JSON.stringify(parsed), {
+                headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${BGG_CACHE_TTL}` }
+            }));
+        } catch (error) {
+            console.error('Écriture du cache impossible :', error);
+        }
+    }
+    return parsed;
 }
 
 export async function onRequest({ request, env }) {
@@ -120,18 +213,31 @@ export async function onRequest({ request, env }) {
         ean,
         verified,
         title: best.name || upc.name || '',
+        originalTitle: best.name || upc.name || '',
         publisher: '',
         age: null,
         bggUrl: best.page_url || null,
+        frenchVersions: [],
         warnings: []
     };
 
     if (env.BGG_API_TOKEN) {
         try {
             const bgg = await fetchBgg(best.id, env.BGG_API_TOKEN);
-            if (bgg.title) result.title = bgg.title;
+            if (bgg.title) {
+                result.title = bgg.title;
+                result.originalTitle = bgg.title;
+            }
             if (bgg.publisher) result.publisher = bgg.publisher;
             result.age = bgg.age;
+            result.frenchVersions = bgg.french.confirmed;
+            if (bgg.french.confirmed.length === 1) {
+                const [version] = bgg.french.confirmed;
+                result.title = version.title;
+                if (version.publisher) result.publisher = version.publisher;
+            } else if (!bgg.french.confirmed.length && bgg.french.unconfirmed.length) {
+                result.warnings.push('Une version française existe sur BoardGameGeek mais son titre n’est pas confirmé : titre original conservé.');
+            }
         } catch (error) {
             console.error('BGG indisponible :', error);
             result.warnings.push('Éditeur et âge indisponibles (BoardGameGeek).');

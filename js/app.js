@@ -83,6 +83,7 @@ class ScannerApp {
         document.getElementById('btn-take-photo').addEventListener('click', () => this.takePhoto());
         document.getElementById('btn-close-photo-camera').addEventListener('click', () => this.stopPhotoCamera());
         document.getElementById('barcode-input').addEventListener('input', (e) => this.handleBarcodeInput(e));
+        document.getElementById('french-version-select').addEventListener('change', (e) => this.onFrenchVersionChange(e));
         document.getElementById('barcode-input').addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 e.preventDefault();
@@ -482,6 +483,7 @@ class ScannerApp {
             document.getElementById('field-title').value = game.title || '';
             document.getElementById('field-edition').value = game.publisher || '';
             document.getElementById('field-age').value = game.age ?? '';
+            this.showFrenchVersions(game);
             message = game.verified
                 ? 'Jeu trouvé via GameUPC et BoardGameGeek. Vérifiez les informations.'
                 : 'Jeu probable (non vérifié) via GameUPC. Vérifiez attentivement les informations.';
@@ -489,6 +491,40 @@ class ScannerApp {
         }
         status.textContent = message;
         status.classList.remove('hidden');
+    }
+
+    // Titre original conservé à part ; liste de choix si plusieurs versions françaises confirmées par BGG.
+    showFrenchVersions(game) {
+        this.frenchVersions = Array.isArray(game.frenchVersions) ? game.frenchVersions : [];
+        const originalTitle = game.originalTitle || '';
+        document.getElementById('field-original-title').value = originalTitle;
+        document.getElementById('original-title-group').classList.toggle('hidden', !originalTitle);
+
+        const group = document.getElementById('french-version-group');
+        const select = document.getElementById('french-version-select');
+        select.innerHTML = '';
+        if (this.frenchVersions.length < 2) {
+            group.classList.add('hidden');
+            return;
+        }
+        const keep = document.createElement('option');
+        keep.value = '';
+        keep.textContent = `Titre original : ${originalTitle}`;
+        select.appendChild(keep);
+        this.frenchVersions.forEach((version, index) => {
+            const option = document.createElement('option');
+            option.value = String(index);
+            option.textContent = [version.title, version.publisher, version.year].filter(Boolean).join(' – ');
+            select.appendChild(option);
+        });
+        group.classList.remove('hidden');
+    }
+
+    onFrenchVersionChange(event) {
+        const version = this.frenchVersions[Number(event.target.value)];
+        const title = version ? version.title : document.getElementById('field-original-title').value;
+        document.getElementById('field-title').value = title;
+        if (version?.publisher) document.getElementById('field-edition').value = version.publisher;
     }
 
     processCapture() {
@@ -1394,6 +1430,9 @@ class ScannerApp {
                 edition: document.getElementById('field-edition').value.trim(),
                 age,
                 itemType: this.currentItemType,
+                originalTitle: this.currentItemType === 'game'
+                    ? document.getElementById('field-original-title').value.trim()
+                    : ''
             };
 
             this.isSaving = true;
@@ -1532,8 +1571,11 @@ class ScannerApp {
         document.getElementById('field-author').value = '';
         document.getElementById('field-edition').value = '';
         document.getElementById('field-age').value = '';
-
-        document.querySelectorAll('.confidence-text').forEach(el => {
+        this.frenchVersions = [];
+        document.getElementById('field-original-title').value = '';
+        document.getElementById('original-title-group').classList.add('hidden');
+        document.getElementById('french-version-group').classList.add('hidden');
+        document.getElementById('french-version-select').innerHTML = '';.forEach(el => {
             el.textContent = '';
         });
 

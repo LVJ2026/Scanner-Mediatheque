@@ -51,7 +51,11 @@ export async function onRequest({ request, env }) {
                         Titre: body.title.trim(),
                         Auteur: body.author.trim(),
                         Edition: body.edition.trim(),
-                        Age: body.age
+                        Age: body.age,
+                        // Colonne Titre_original : envoyée uniquement quand un titre original est fourni (jeux)
+                        ...(typeof body.originalTitle === 'string' && body.originalTitle.trim()
+                            ? { Titre_original: body.originalTitle.trim() }
+                            : {})
                     }
                 }]
             })
