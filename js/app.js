@@ -1575,7 +1575,9 @@ class ScannerApp {
         document.getElementById('field-original-title').value = '';
         document.getElementById('original-title-group').classList.add('hidden');
         document.getElementById('french-version-group').classList.add('hidden');
-        document.getElementById('french-version-select').innerHTML = '';.forEach(el => {
+        document.getElementById('french-version-select').innerHTML = '';
+
+        document.querySelectorAll('.confidence-text').forEach(el => {
             el.textContent = '';
         });
 
