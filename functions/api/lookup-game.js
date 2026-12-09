@@ -325,7 +325,7 @@ async function tavilySearch(query, apiKey, debug) {
 // Un échec n'est pas mis en cache et n'entraîne aucune seconde requête.
 export async function findFrenchTitleOnWeb({ ean, originalTitle, publisher, apiKey, debug }) {
     const cache = typeof caches !== 'undefined' ? caches.default : null;
-    const cacheVersion = ean === '4010168035475' ? 'web-title-v7' : 'web-title-v5';
+    const cacheVersion = ean === '4010168035475' ? 'web-title-v8' : 'web-title-v5';
     const cacheKey = new Request(`https://cache.scanner-mediatheque.invalid/${cacheVersion}/${encodeURIComponent(ean)}`);
     if (cache) {
         try {
@@ -335,8 +335,8 @@ export async function findFrenchTitleOnWeb({ ean, originalTitle, publisher, apiK
                 if (debug) {
                     debug.titleKept = Boolean(cached);
                     debug.reason = cached
-                        ? 'Appel Tavily non effectué : titre servi depuis le cache (web-title-v4).'
-                        : 'Appel Tavily non effectué : résultat négatif déjà en cache (web-title-v4).';
+                        ? 'Appel Tavily non effectué : titre servi depuis le cache (30 jours).'
+                        : 'Appel Tavily non effectué : résultat négatif déjà en cache (30 jours).';
                 }
                 return cached;
             }
