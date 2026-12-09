@@ -42,7 +42,9 @@ function attribute(tag, name) {
 
 const GENERIC_VERSION_WORDS = new Set([
     'french', 'francais', 'francaise', 'france', 'fr', 'vf', 'edition', 'version',
-    'ed', 'language', 'langue', 'the', 'la', 'le', 'l', 'de', 'en'
+    'ed', 'language', 'langue', 'the', 'la', 'le', 'l', 'de', 'en',
+    'multilingual', 'multilingue', 'multilingues', 'multi', 'languages', 'langues',
+    'international', 'internationale'
 ]);
 
 function normalizeText(value) {
@@ -236,7 +238,9 @@ export async function onRequest({ request, env }) {
                 result.title = version.title;
                 if (version.publisher) result.publisher = version.publisher;
             } else if (!bgg.french.confirmed.length && bgg.french.unconfirmed.length) {
-                result.warnings.push('Une version française existe sur BoardGameGeek mais son titre n’est pas confirmé : titre original conservé.');
+                const publishers = [...new Set(bgg.french.unconfirmed.map(v => v.publisher).filter(Boolean))];
+                if (publishers.length === 1) result.publisher = publishers[0];
+                result.warnings.push('Une version française existe sur BoardGameGeek mais son titre commercial n’est pas identifié : titre original conservé.');
             }
         } catch (error) {
             console.error('BGG indisponible :', error);
