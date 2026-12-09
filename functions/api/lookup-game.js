@@ -325,7 +325,7 @@ async function tavilySearch(query, apiKey, debug) {
 // Un échec n'est pas mis en cache et n'entraîne aucune seconde requête.
 export async function findFrenchTitleOnWeb({ ean, originalTitle, publisher, apiKey, debug }) {
     const cache = typeof caches !== 'undefined' ? caches.default : null;
-    const cacheVersion = ean === '4010168035475' ? 'web-title-v6' : 'web-title-v5';
+    const cacheVersion = ean === '4010168035475' ? 'web-title-v7' : 'web-title-v5';
     const cacheKey = new Request(`https://cache.scanner-mediatheque.invalid/${cacheVersion}/${encodeURIComponent(ean)}`);
     if (cache) {
         try {
