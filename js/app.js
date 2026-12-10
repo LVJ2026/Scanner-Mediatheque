@@ -1297,6 +1297,8 @@ class ScannerApp {
     // ============================================
 
     showResults() {
+        document.getElementById('armoire-group').classList.toggle('hidden', this.currentItemType !== 'game');
+
         // Afficher l'image capturée
         const resultImage = document.getElementById('result-image');
         resultImage.classList.toggle('hidden', !this.currentImage);
@@ -1432,7 +1434,10 @@ class ScannerApp {
                 itemType: this.currentItemType,
                 originalTitle: this.currentItemType === 'game'
                     ? document.getElementById('field-original-title').value.trim()
-                    : ''
+                    : '',
+                ...(this.currentItemType === 'game'
+                    ? { armoire: document.getElementById('field-armoire').value.trim() }
+                    : {})
             };
 
             this.isSaving = true;
@@ -1571,6 +1576,8 @@ class ScannerApp {
         document.getElementById('field-author').value = '';
         document.getElementById('field-edition').value = '';
         document.getElementById('field-age').value = '';
+        document.getElementById('field-armoire').value = '';
+        document.getElementById('armoire-group').classList.add('hidden');
         this.frenchVersions = [];
         document.getElementById('field-original-title').value = '';
         document.getElementById('original-title-group').classList.add('hidden');

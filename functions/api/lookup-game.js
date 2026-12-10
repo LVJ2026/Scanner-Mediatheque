@@ -299,70 +299,41 @@ export function pickFrenchTitleFromResults(results, ctx) {
     return { title: winners[0].title, domains: [...winners[0].domains] };
 }
 
-async function tavilySearch(query, apiKey, debug) {
-    if (debug) debug.called = true;
+async function tavilySearch(query, apiKey) {
     const response = await fetch(TAVILY_SEARCH_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify({ query, search_depth: 'basic', max_results: 5 }),
         signal: AbortSignal.timeout(8000)
     });
-    if (debug) debug.httpStatus = response.status;
     if (!response.ok) throw new Error(`Tavily HTTP ${response.status}`);
     const data = await response.json();
-    const results = (data?.results || []).map(r => ({
+    return (data?.results || []).map(r => ({
         title: r.title || '', description: r.content || '', url: r.url || ''
     }));
-    if (debug) {
-        debug.resultCount = results.length;
-        debug.results = results.slice(0, 5).map(r => ({
-            title: r.title, url: r.url, content: r.description.slice(0, 300)
-        }));
-    }
-    return results;
 }
 
 // Recherche Web complémentaire : une seule requête Tavily par EAN, résultat (même négatif) mis en cache 30 jours.
 // Un échec n'est pas mis en cache et n'entraîne aucune seconde requête.
-export async function findFrenchTitleOnWeb({ ean, originalTitle, publisher, apiKey, debug }) {
+export async function findFrenchTitleOnWeb({ ean, originalTitle, publisher, apiKey }) {
     const cache = typeof caches !== 'undefined' ? caches.default : null;
-    const cacheVersion = ean === '4010168035475' ? 'web-title-v14' : 'web-title-v5';
-    const cacheKey = new Request(`https://cache.scanner-mediatheque.invalid/${cacheVersion}/${encodeURIComponent(ean)}`);
+    const cacheKey = new Request(`https://cache.scanner-mediatheque.invalid/web-title-v15/${encodeURIComponent(ean)}`);
     if (cache) {
         try {
             const hit = await cache.match(cacheKey);
-            if (hit) {
-                const entry = await hit.json();
-                const cached = entry.match;
-                if (debug) {
-                    debug.titleKept = Boolean(cached);
-                    debug.cachedFirstCall = entry.debug || null;
-                    debug.reason = cached
-                        ? 'Appel Tavily non effectué : titre servi depuis le cache (30 jours).'
-                        : 'Appel Tavily non effectué : résultat négatif déjà en cache (30 jours).';
-                }
-                return cached;
-            }
+            if (hit) return (await hit.json()).match;
         } catch (error) {
             console.error('Lecture du cache impossible :', error);
         }
     }
 
     const query = `"${originalTitle}" "titre original" ${publisher || ''} jeu de société`.replace(/\s+/g, ' ').trim();
-    const results = await tavilySearch(query, apiKey, debug);
+    const results = await tavilySearch(query, apiKey);
     const match = pickFrenchTitleFromResults(results, { ean, originalTitle, publisher: publisher || '' });
-    if (debug) {
-        debug.titleKept = Boolean(match);
-        if (!match) {
-            debug.reason = results.length
-                ? 'Tavily a répondu mais aucun titre ne remplit les règles de fiabilité (règle A ou B).'
-                : 'Tavily a répondu sans aucun résultat.';
-        }
-    }
 
     if (cache) {
         try {
-            await cache.put(cacheKey, new Response(JSON.stringify({ match, debug: debug ? { query, httpStatus: debug.httpStatus, resultCount: debug.resultCount, results: debug.results } : undefined }), {
+            await cache.put(cacheKey, new Response(JSON.stringify({ match }), {
                 headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${WEB_CACHE_TTL}` }
             }));
         } catch (error) {
@@ -443,20 +414,9 @@ export async function onRequest({ request, env }) {
     const verified = status === 'verified';
     const reliable = best && (verified || Number(best.confidence) >= MIN_CONFIDENCE);
 
-    const tavilyDebug = {
-        keyConfigured: Boolean(env.TAVILY_API_KEY),
-        called: false,
-        httpStatus: null,
-        resultCount: null,
-        titleKept: false,
-        reason: null
-    };
-
     if (!reliable) {
-        tavilyDebug.reason = 'Appel Tavily non effectué : jeu non identifié de façon fiable par GameUPC.';
         return jsonResponse({
             found: false,
-            tavilyDebug,
             ean,
             suggestions: candidates.slice(0, 3).map(item => item.name).filter(Boolean)
         });
@@ -472,8 +432,7 @@ export async function onRequest({ request, env }) {
         age: null,
         bggUrl: best.page_url || null,
         frenchVersions: [],
-        warnings: [],
-        tavilyDebug
+        warnings: []
     };
 
     if (env.BGG_API_TOKEN) {
@@ -499,7 +458,7 @@ export async function onRequest({ request, env }) {
             if (!french.confirmed.length && env.TAVILY_API_KEY) {
                 try {
                     const web = await findFrenchTitleOnWeb({
-                        ean, originalTitle: result.originalTitle, publisher: result.publisher, apiKey: env.TAVILY_API_KEY, debug: tavilyDebug
+                        ean, originalTitle: result.originalTitle, publisher: result.publisher, apiKey: env.TAVILY_API_KEY
                     });
                     if (web) {
                         result.title = web.title;
@@ -507,22 +466,13 @@ export async function onRequest({ request, env }) {
                     }
                 } catch (error) {
                     console.error('Recherche Web indisponible :', error);
-                    tavilyDebug.reason = tavilyDebug.httpStatus && tavilyDebug.httpStatus !== 200
-                        ? `Appel Tavily en échec (HTTP ${tavilyDebug.httpStatus}).`
-                        : `Appel Tavily en échec (${error?.name || 'erreur'} : réseau, délai dépassé ou réponse illisible).`;
                 }
-            } else if (french.confirmed.length) {
-                tavilyDebug.reason = 'Appel Tavily non effectué : un titre français est déjà confirmé par BGG.';
-            } else {
-                tavilyDebug.reason = 'Appel Tavily non effectué : secret TAVILY_API_KEY absent de l’environnement qui sert cette requête.';
             }
         } catch (error) {
             console.error('BGG indisponible :', error);
-            tavilyDebug.reason = 'Appel Tavily non effectué : la requête BGG a échoué avant la recherche Web.';
             result.warnings.push('Éditeur et âge indisponibles (BoardGameGeek).');
         }
     } else {
-        tavilyDebug.reason = 'Appel Tavily non effectué : BGG_API_TOKEN non configuré (la recherche Web suit la requête BGG).';
         result.warnings.push('Éditeur et âge non récupérés : BGG_API_TOKEN non configuré.');
     }
 

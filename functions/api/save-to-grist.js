@@ -25,6 +25,7 @@ export async function onRequest({ request, env }) {
     if (!body || typeof body.title !== 'string' || !body.title.trim() ||
         typeof body.author !== 'string' || typeof body.edition !== 'string' ||
         !['book', 'game'].includes(body.itemType) ||
+        (body.itemType === 'game' && body.armoire !== undefined && typeof body.armoire !== 'string') ||
         (body.age !== null && (typeof body.age !== 'number' || !Number.isFinite(body.age) || body.age < 0))) {
         return jsonResponse({ error: 'Données invalides : vérifiez le titre, la catégorie et l’âge.' }, 400);
     }
@@ -55,6 +56,9 @@ export async function onRequest({ request, env }) {
                         // Colonne Titre_original : envoyée uniquement quand un titre original est fourni (jeux)
                         ...(typeof body.originalTitle === 'string' && body.originalTitle.trim()
                             ? { Titre_original: body.originalTitle.trim() }
+                            : {}),
+                        ...(body.itemType === 'game' && typeof body.armoire === 'string' && body.armoire.trim()
+                            ? { Armoire: body.armoire.trim() }
                             : {})
                     }
                 }]
