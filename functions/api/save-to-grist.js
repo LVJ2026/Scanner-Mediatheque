@@ -58,7 +58,7 @@ export async function onRequest({ request, env }) {
                             ? { Titre_original: body.originalTitle.trim() }
                             : {}),
                         ...(body.itemType === 'game' && typeof body.armoire === 'string' && body.armoire.trim()
-                            ? { Armoire: body.armoire.trim() }
+                            ? { ARMOIRE: body.armoire.trim() }
                             : {})
                     }
                 }]

@@ -21,13 +21,13 @@ test('enregistre une armoire facultative uniquement pour les jeux', async () => 
 
     try {
         assert.equal((await save({ itemType: 'game', armoire: '  01  ' })).status, 200);
-        assert.equal(savedFields[0].Armoire, '01');
+        assert.equal(savedFields[0].ARMOIRE, '01');
         assert.equal((await save({ itemType: 'game', armoire: '  ' })).status, 200);
-        assert.equal('Armoire' in savedFields[1], false);
+        assert.equal('ARMOIRE' in savedFields[1], false);
         assert.equal((await save({ itemType: 'game' })).status, 200);
-        assert.equal('Armoire' in savedFields[2], false);
+        assert.equal('ARMOIRE' in savedFields[2], false);
         assert.equal((await save({ itemType: 'book', armoire: '02' })).status, 200);
-        assert.equal('Armoire' in savedFields[3], false);
+        assert.equal('ARMOIRE' in savedFields[3], false);
         assert.equal((await save({ itemType: 'game', armoire: 2 })).status, 400);
         assert.equal(savedFields.length, 4);
     } finally {
